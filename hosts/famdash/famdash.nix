@@ -52,7 +52,12 @@ in
       RestrictSUIDSGID = true;
       LockPersonality = true;
       SystemCallArchitectures = "native";
-      SystemCallFilter = [ "@system-service" "~@privileged" ];
+      # @chown is carved back out of @privileged: libuv's fs.copyFile calls
+      # fchown to copy ownership, and the denied syscall kills the process with
+      # SIGSYS (seen when the app rewrites db.json). Order matters: the lines
+      # apply in sequence, so @chown must come after ~@privileged. The empty
+      # CapabilityBoundingSet keeps this to the service's own uid/gid.
+      SystemCallFilter = [ "@system-service" "~@privileged" "@chown" ];
       UMask = "0077";
     };
   };
