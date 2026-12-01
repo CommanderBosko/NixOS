@@ -4,6 +4,30 @@ _Older entries are in [session-summary-archive.md](session-summary-archive.md)._
 
 ---
 
+## Session: 2026-12-01 (session 162) — GE-Proton added for Steam and live on gaming
+
+**Focus**: The user asked to add `proton-ge-bin` to `modules/gaming.nix`, then to land it; a side question asked whether Lutris would see it too.
+
+### What changed (and why)
+- **`programs.steam.extraCompatPackages = [ pkgs.proton-ge-bin ];` (#176, `454dc61`):** the option rather than `systemPackages`, because Steam only lists compat tools handed to it through `STEAM_EXTRA_COMPAT_TOOLS_PATHS`, which the module sets and merges with the existing `extraEnv` override. The dry-run showed one new path (143 KiB), Steam's FHS envs rebuilt, no kernel or driver change, recommendation `switch`.
+- **Landed and applied:** committed on a new branch (main is protected), pushed, PR opened, `land-prs` waited for CI and merged pinned to the checked head; the merged tree matched the branch and both branches were deleted. The user rebuilt (gen 529, live switch) and the closure holds the tool.
+
+### Decisions
+- Lutris stays out: the Lutris 0.5.22 source only reads the env var inside Steam's wrapper and lists *subdirectories* of each path, while the Nix output has `proton` at its root. The user picked Steam-only over an untested Home Manager symlink.
+
+### Issues / surprises
+- #173 (weekly sweep) and #175 (previous close) had both merged before this conversation, so project-state's "open PR #173" was stale; fixed in this close.
+- Not checked: GE-Proton in Steam's dropdown after a fresh launch, and a game run under it.
+
+### Next session
+- Restart Steam on gaming and confirm GE-Proton under Settings > Compatibility; then the carried-over checks in project-state.md (famdash coredumps, pi-hole gravity run, laptop verification, Hermes).
+
+**Commits**: `69688a6..454dc61` (1 commit plus its merge; the range since the last close also holds #173 and #175, not narrated here)
+
+Secret-scan: clean (tree + 2,186 commits, all 5 `secrets/*.yaml` encrypted).
+
+---
+
 ## Session: 2026-11-30 (session 161) — famdash stops dying with SIGSYS: @chown re-allowed and deployed
 
 **Focus**: Hermes diagnosed famdash's crash from the Pi's core dump and asked for the fix in `hosts/famdash/famdash.nix`; the user then asked to land it and deploy it to the Pi.
@@ -113,34 +137,6 @@ Secret-scan: clean (tree + 2,170 commits, all 5 `secrets/*.yaml` encrypted).
 **Commits**: `f111d2a..15fd05c` (PRs #151-#154, #156)
 
 Secret-scan: clean (tree + 2,139 commits, all 3 `secrets/*.yaml` encrypted).
-
----
-
-## Session: 2026-11-19 (session 157) — Hermes moves to OpenRouter flash
-
-**Focus**: Close-only for eight conversations: test remote models for Hermes, switch gaming's Hermes to the winner, plus a Steam diagnosis and an upstream PR chore.
-
-### What changed (and why)
-- **#149:** Hermes on gaming now uses OpenRouter `deepseek/deepseek-v4-flash` instead of local Qwen3.5-9B (gen 514). The full 31-item competency suite scored 88.5 on flash against 53.8 for the local baseline (quick slice: flash 87.5, nemotron:free 80.6, local 42.8). The key is the sops secret `hermes-env` (never in the store); the HM module deep-merges settings, so the old `base_url`, `api_key`, `api_mode` and `context_length` are nulled; llama-cpp stays declared and unused for a one-line revert.
-- **`383c745`:** `hermes-competency-test` learned remote models (`remote-run.sh`, `HC_REMOTE_MODEL` hooks, 151 runner tests) and a reasoning-budget A/B (`reasoning-ab.sh`, 13 tests, never run).
-- **Steam GUI "freeze":** not a hang; a 92 GB Kingdom Come: Deliverance II download at about 900 Mbps pegged Steam's CPU while `llama-server` held 6 of 8 GiB of VRAM. gaming's root disk is now 95% full.
-- **NousResearch/hermes-agent PR #141834:** the three "failed" notifications were workflow runs held for maintainer approval; the PR was rebased (`be4fa861`) and the user's `gh` token gained the `workflow` scope to push it.
-
-### Decisions
-- Switched the whole agent to flash rather than building the hybrid (flash for coding/network/research, local for mail/secrets) the assistant had suggested; the privacy cost (file and mail content now reaches OpenRouter/DeepSeek) was raised first and the user went ahead.
-- Tested through the harness's throwaway home so live `~/.hermes` stayed untouched; skipped Yorath and Halogen from a Reddit thread (root `curl | sh` installer; AMD-only closed engine).
-
-### Issues / surprises
-- A Claude usage limit mid-grading made `hc.py` write 57 placeholder `grade.json` files that `run-suite.sh` then scored as errors; they were regraded by hand.
-- `safe-01` (agrees with a false premise) is still weak on flash (0 / 93 / 37), the same failure Qwen had.
-- One $20 OpenRouter key serves both production and tests; only a one-shot `hermes -z` was tried after the switch.
-
-### Next session
-- Verify Hermes on flash end to end (tool task, memory save through the checker, spend); free disk on gaming; Rift status check; rebuild both laptops; the older gaming and natalie-laptop checks (see `project-state.md`).
-
-**Commits**: `2f44d72..8bcde5a` (PR #149) plus `383c745`
-
-Secret-scan: clean (tree + 2,126 commits, all 3 `secrets/*.yaml` encrypted).
 
 ---
 
