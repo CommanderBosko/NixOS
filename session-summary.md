@@ -4,6 +4,31 @@ _Older entries are in [session-summary-archive.md](session-summary-archive.md)._
 
 ---
 
+## Session: 2026-11-30 (session 161) — famdash stops dying with SIGSYS: @chown re-allowed and deployed
+
+**Focus**: Hermes diagnosed famdash's crash from the Pi's core dump and asked for the fix in `hosts/famdash/famdash.nix`; the user then asked to land it and deploy it to the Pi.
+
+### What changed (and why)
+- **The unit's `SystemCallFilter` now ends in `"@chown"` (#174, `eaee179`):** `famdash.service` died with SIGSYS at 17:08:01 on 11-30 because `~@privileged` includes `fchown`/`fchownat`, which libuv's `fs.copyFile` calls to copy ownership when the app rewrites `db.json`. The behaviour was reproduced on gaming with a transient user unit before editing (old filter exits 159, new filter 0), and the rendered unit shows the three filter lines in order.
+- **Landed and deployed:** `land-prs` merged #174 (CI green, merge pinned to the checked head, merged tree identical to the branch) and deleted the branch. `deploy-pi-host` built the aarch64 toplevel on gaming; the user ran the hand-off; the Pi is now on gen 5.
+
+### Decisions
+- Re-allow only `@chown` instead of dropping `~@privileged` as Hermes also suggested: the rest of `@privileged` (setuid, setgroups, kexec) stays denied for a service that only needs ownership copying.
+- After the deploy turned out to be staged, not live, the user chose a reboot over re-running the hand-off as `switch`, which the assistant had recommended.
+
+### Issues / surprises
+- The hand-off was run as `boot` (the Pi's journal says `action = boot`) although the printed command said `switch`; cause not established. `verify --mode switch` reported it as a FAIL, which was correct, and `verify --mode boot` passed 3/3 after the reboot (about 2 minutes on Wi-Fi).
+- The crash path itself has not run since the fix; only the repro and the live unit text show it works. The Pi's clock read March 2026 right after boot until NTP synced.
+
+### Next session
+- Check `coredumpctl list` and the famdash journal on the Pi after a few days for a new SIGSYS; then review the open weekly improve-system PR #173 and the carried-over checks in project-state.md.
+
+**Commits**: `6659a71` (PR #174, merge `eaee179`); the range since the last close also holds #170/#171 from session 160, not narrated here.
+
+Secret-scan: clean (tree + 2,181 commits, all 5 `secrets/*.yaml` encrypted).
+
+---
+
 ## Session: 2026-11-27 (session 160) — 11-27 flake bump merged and rolled out to the whole fleet
 
 **Focus**: Close-only. Five conversations since the session 159 close: the 2026-11-27 flake bump (#169), a full `/fleet-rollout` of it, gaming's reboot and a `/fleet-status` sweep. Nothing else was committed.
@@ -116,30 +141,6 @@ Secret-scan: clean (tree + 2,139 commits, all 3 `secrets/*.yaml` encrypted).
 **Commits**: `2f44d72..8bcde5a` (PR #149) plus `383c745`
 
 Secret-scan: clean (tree + 2,126 commits, all 3 `secrets/*.yaml` encrypted).
-
----
-
-## Session: 2026-11-18 (session 156) — Rift popup fix on gaming, stale branch cleanup
-
-**Focus**: Follow-up to the nix-ld work: find out why Rift showed a "Missing dependency" popup after the trim, and land the fix.
-
-### What changed (and why)
-- **#147:** `wmctrl` and `xwininfo` added to gaming's `environment.systemPackages`. Rift shells out to `xwininfo`, `xprop` and `wmctrl` to check characters' online status; they are executables, so nix-ld could never have supplied them and the popup was not caused by #144/#145. `xprop` was already installed. The user rebuilt from the branch and confirmed the popup is gone; merged as `9c8dd41`.
-- Deleted the local `fix/pinchflat-ngx` branch (its only commit, `ab21985`, was PR #57, closed unmerged; `main` already runs pinchflat-ngx). No remote copy; `git branch fix/pinchflat-ngx ab21985` restores it until gc.
-
-### Decisions
-- Rift's "Tray is not supported" message is left alone: Java's XEmbed tray check cannot see niri + DMS's StatusNotifier tray, and `snixembed` (the usual bridge) broke the DMS tray and was reverted 2026-07-30.
-
-### Issues / surprises
-- The dry-run's own check first reported `xwininfo` as missing and said it adds nothing new to the build; after the switch all three tools are in `/run/current-system/sw/bin`, so that was just the pre-switch state.
-- A tree-hash comparison after the merge printed two different hashes because it ran before the fetch finished; `git diff 18e0989 origin/main` was empty.
-
-### Next session
-- Launch Rift from a fresh terminal and check that online status actually updates (Xwayland visibility is the suspect if not); the rest is unchanged from session 155: rebuild both laptops (they lack #140-#145), play one Steam game on gaming, and the session-154 checks (smartd, WoL, Pinchflat-NGX, natalie-laptop chrony).
-
-**Commits**: `67f5e99..9c8dd41` (1 PR: #147)
-
-Secret-scan: clean (tree + 2,121 commits, all 3 `secrets/*.yaml` encrypted).
 
 ---
 
