@@ -13,6 +13,10 @@
       dedicatedServer.openFirewall = false;
       localNetworkGameTransfers.openFirewall = false;
 
+      # Proton-GE, linked into Steam's compatibilitytools.d so it shows up in
+      # the compatibility-tool dropdown (systemPackages alone wouldn't).
+      extraCompatPackages = [ pkgs.proton-ge-bin ];
+
       # Global steam optional launch settings
       package = pkgs.steam.override {
         extraEnv = {
