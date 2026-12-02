@@ -4,6 +4,34 @@ _Older entries are in [session-summary-archive.md](session-summary-archive.md)._
 
 ---
 
+## Session: 2026-12-02 (session 164) — No old-Pinchflat leftovers; tmp dir cleaned and aged out by a tmpfiles rule
+
+**Focus**: The user asked whether the old Pinchflat left extraneous files behind after the switch to pinchflat-ngx, then had the cruft cleaned and a rule added; a side question about a "Season 2026" card in Jellyfin was explained and left alone.
+
+### What changed (and why)
+- **Nothing was orphaned by the package switch:** pinchflat-ngx reuses the `pinchflat` user, `/var/lib/pinchflat` and the DB, and the repo has no old package or option. The real cruft was Pinchflat's own tmp dir (3.3 GB of yt-dlp metadata JSON and thumbnails back to 2026-08-03; it is never pruned) and `~/pinchflat-db-backup-20261024` from the closed PR #57 attempt. The user ran the cleanup: tmp went 3.3 GB to 581 MB, nothing older than 14 days left, the service stayed active.
+- **`hosts/gaming/pinchflat.nix` (#180, `5335cce`):** `"e /var/lib/pinchflat/tmp - - - 14d -"` so the dir ages itself out instead of regrowing. Dry-run clean (+12.5 KiB, no kernel or service change), applied by the user as gaming gen 531, rule confirmed loaded.
+- **"Season 2026" card:** traced to the 2026-11-29 output template change (`Season {{ upload_year }}`), which created `Season 2026/` folders next to 36 old per-video folders; they age out by ~2026-12-12. The user chose to leave it.
+
+### Decisions
+- A tmpfiles `e` rule rather than a repeat manual delete, because the directory only grows.
+- Keep `~/pinchflat-db-backup-20261114` (only pre-NGX rollback), delete the October one.
+- Keep the Season folder in the template: removing it would stop `tvshow.nfo` and series art again.
+
+### Issues / surprises
+- The post-merge tree check first printed a mismatch (`origin/main` at the pre-merge tree); a re-check showed both trees equal (`a10645b`) and the merge diff was only the PR's +6/-2, so it was a stale read, not a real difference.
+- The first `git show` of `project-state.md` in the REPL came back truncated to 8 KB (the shell wrapper filters output); redirect it to a file before reading.
+- The Season-card explanation comes from files and the Pinchflat DB; nobody looked at the Jellyfin UI.
+
+### Next session
+- Around 2026-12-12 confirm the old per-video folders are gone and each channel shows only Season 2026; after 12-16 check the tmp dir stays small; bump nixpkgs when Pinchflat-NGX 2026.11.3 lands (details in `project-state.md`).
+
+**Commits**: `7f38634..5335cce` (1 commit plus its merge)
+
+Secret-scan: clean (tree + 2,194 commits, all 5 `secrets/*.yaml` encrypted).
+
+---
+
 ## Session: 2026-12-01 (session 163) — Vesktop screen share fixed: setuid `novpn-run` replaces `sg novpn`
 
 **Focus**: The user reported Vesktop's "Share your screen" doing nothing on gaming; find the cause, fix it, apply it and land it. A side question asked for a Lutris equivalent of `proton-ge-bin` (no change).
@@ -100,38 +128,6 @@ Secret-scan: clean (tree + 2,181 commits, all 5 `secrets/*.yaml` encrypted).
 **Commits**: `d80517d..b4f6aef` (PR #169: flake.lock bump plus its merge)
 
 Secret-scan: clean (tree + 2,174 commits, all 5 `secrets/*.yaml` encrypted).
-
----
-
-## Session: 2026-11-27 (session 159) — Both Pis on NixOS: famdash and pi-hole cut over, Hermes manages Tailscale
-
-**Focus**: Move both Raspberry Pis from Raspberry Pi OS to NixOS (famdash first, then the pi-hole), land the Pi skills, and finish the housekeeping. The range since the last close also holds #158-#161 (dream fixes, Immich on gaming, the gvfs/dconf fix, Hermes interview rules) from other conversations; they are not narrated here.
-
-### What changed (and why)
-- **famdash (#162-#164):** the image is the flake's own `sdImage` built on gaming under binfmt, because there is no generic Pi ISO and nixos-anywhere was out (no kexec on the Pi OS kernel, Wi-Fi-only, would wipe the only `db.json`). It runs from its own SD card with the host key and `tailscaled.state` copied on, `db.json` restored byte-identical, Wi-Fi from a sops env file, and a node-exporter scrape on gaming.
-- **Shared Pi base (#162, #166):** nixpkgs' `expand-root-partition` fails on first boot with util-linux 2.42 (`lsblk` pads MAJ:MIN), so the root partition never grew. A `lib.mkForce` replacement now lives in `modules/pi-sd-image.nix` and was proven on real hardware (root at 99%).
-- **pi-hole (#166):** flashed over its own SD card (no spare), same Tailscale node 100.92.242.60, static 10.0.0.19 on `end0`, Pi-hole v6 with local unbound, 25 declared adlists, a weekly gravity timer, and groups and clients from a sops list. 14/14 boot checks, about a minute of gravity at a 259 MB peak.
-- **`fleetExclude` and `pihole-api` (#166):** a `hosts.json` reason keeps pi-hole out of the default `/fleet-rollout` (a fleet reboot takes household DNS down); `pihole-api` reads `cli_pw` through one NOPASSWD sudo rule for exactly that command.
-- **Hermes and Tailscale (#167):** trusted write access to the Tailscale MCP minus the four credential-minting tools. The nameserver swap during the cutover needed it.
-- **Skills (#165):** `pi-sd-flash`, `pi-cutover`, `deploy-pi-host` and `pi-host.sh`, built by the manager agent and reviewed here.
-
-### Decisions
-- Flash the pi-hole over its own card with a verified full-card image as rollback, then delete that image once both Pis proved themselves; carry each Pi's Tailscale identity by copying `tailscaled.state` instead of new nodes plus an auth key.
-- Hermes keeps Tailscale write access but not credential minting (the OAuth scopes could mint keys); `tools.include = null` because the live config is deep-merged.
-- `pihole-api` gets one narrow sudo rule over blanket NOPASSWD or a sops-exposed password, accepting that anyone holding bosko's SSH key can call the Pi-hole API.
-
-### Issues / surprises
-- The first pi-hole deploy hand-off was reported done but the Pi still showed generation 1; comparing the Pi's generations and store path against the build caught it, and the second attempt worked.
-- Hermes used curl and the OAuth secret when its MCP tools were read-only, and its running daemon kept the 39-tool list after the config edit. Its self-reports are unreliable, so every claim was checked with a read-only MCP call.
-- The Tailscale MCP `set_nameservers` dropped `useWithExitNode` on both Hermes's change and mine; the user re-ticked it in the admin console.
-- Remote `rm -rf` was blocked by auto mode, so the staging-directory deletions were user hand-offs.
-
-### Next session
-- Watch the first weekly pi-hole gravity run (Sun 2026-11-29 04:00 EST), roll laptop and natalie-laptop forward with `/fleet-rollout`, then the carried-over Hermes verification, stale local-model cleanup and gaming checks listed in project-state.md.
-
-**Commits**: `22539d9..06b68ff` (PRs #162-#167)
-
-Secret-scan: clean (tree + 2,170 commits, all 5 `secrets/*.yaml` encrypted).
 
 ---
 
