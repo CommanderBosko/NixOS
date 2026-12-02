@@ -1,3 +1,35 @@
+## Session: 2026-11-27 (session 159) — Both Pis on NixOS: famdash and pi-hole cut over, Hermes manages Tailscale
+
+**Focus**: Move both Raspberry Pis from Raspberry Pi OS to NixOS (famdash first, then the pi-hole), land the Pi skills, and finish the housekeeping. The range since the last close also holds #158-#161 (dream fixes, Immich on gaming, the gvfs/dconf fix, Hermes interview rules) from other conversations; they are not narrated here.
+
+### What changed (and why)
+- **famdash (#162-#164):** the image is the flake's own `sdImage` built on gaming under binfmt, because there is no generic Pi ISO and nixos-anywhere was out (no kexec on the Pi OS kernel, Wi-Fi-only, would wipe the only `db.json`). It runs from its own SD card with the host key and `tailscaled.state` copied on, `db.json` restored byte-identical, Wi-Fi from a sops env file, and a node-exporter scrape on gaming.
+- **Shared Pi base (#162, #166):** nixpkgs' `expand-root-partition` fails on first boot with util-linux 2.42 (`lsblk` pads MAJ:MIN), so the root partition never grew. A `lib.mkForce` replacement now lives in `modules/pi-sd-image.nix` and was proven on real hardware (root at 99%).
+- **pi-hole (#166):** flashed over its own SD card (no spare), same Tailscale node 100.92.242.60, static 10.0.0.19 on `end0`, Pi-hole v6 with local unbound, 25 declared adlists, a weekly gravity timer, and groups and clients from a sops list. 14/14 boot checks, about a minute of gravity at a 259 MB peak.
+- **`fleetExclude` and `pihole-api` (#166):** a `hosts.json` reason keeps pi-hole out of the default `/fleet-rollout` (a fleet reboot takes household DNS down); `pihole-api` reads `cli_pw` through one NOPASSWD sudo rule for exactly that command.
+- **Hermes and Tailscale (#167):** trusted write access to the Tailscale MCP minus the four credential-minting tools. The nameserver swap during the cutover needed it.
+- **Skills (#165):** `pi-sd-flash`, `pi-cutover`, `deploy-pi-host` and `pi-host.sh`, built by the manager agent and reviewed here.
+
+### Decisions
+- Flash the pi-hole over its own card with a verified full-card image as rollback, then delete that image once both Pis proved themselves; carry each Pi's Tailscale identity by copying `tailscaled.state` instead of new nodes plus an auth key.
+- Hermes keeps Tailscale write access but not credential minting (the OAuth scopes could mint keys); `tools.include = null` because the live config is deep-merged.
+- `pihole-api` gets one narrow sudo rule over blanket NOPASSWD or a sops-exposed password, accepting that anyone holding bosko's SSH key can call the Pi-hole API.
+
+### Issues / surprises
+- The first pi-hole deploy hand-off was reported done but the Pi still showed generation 1; comparing the Pi's generations and store path against the build caught it, and the second attempt worked.
+- Hermes used curl and the OAuth secret when its MCP tools were read-only, and its running daemon kept the 39-tool list after the config edit. Its self-reports are unreliable, so every claim was checked with a read-only MCP call.
+- The Tailscale MCP `set_nameservers` dropped `useWithExitNode` on both Hermes's change and mine; the user re-ticked it in the admin console.
+- Remote `rm -rf` was blocked by auto mode, so the staging-directory deletions were user hand-offs.
+
+### Next session
+- Watch the first weekly pi-hole gravity run (Sun 2026-11-29 04:00 EST), roll laptop and natalie-laptop forward with `/fleet-rollout`, then the carried-over Hermes verification, stale local-model cleanup and gaming checks listed in project-state.md.
+
+**Commits**: `22539d9..06b68ff` (PRs #162-#167)
+
+Secret-scan: clean (tree + 2,170 commits, all 5 `secrets/*.yaml` encrypted).
+
+---
+
 ## Session: 2026-11-23 (session 158) — Hermes on every desktop, Qwen stack removed, 11-22 rollout
 
 **Focus**: Close-only for five conversations: put Hermes on all three desktops, bump and roll out the flake, and land the weekly improve-system PR.
