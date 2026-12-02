@@ -4,6 +4,31 @@ _Older entries are in [session-summary-archive.md](session-summary-archive.md)._
 
 ---
 
+## Session: 2026-12-01 (session 163) — Vesktop screen share fixed: setuid `novpn-run` replaces `sg novpn`
+
+**Focus**: The user reported Vesktop's "Share your screen" doing nothing on gaming; find the cause, fix it, apply it and land it. A side question asked for a Lutris equivalent of `proton-ge-bin` (no change).
+
+### What changed (and why)
+- **`hosts/gaming/vesktop-direct.nix` (#178, `56fa20c`):** the portal and niri config were fine; a D-Bus monitor during a click showed `CreateSession` failing with `AccessDenied: Unable to open /proc/<pid>/root`. `sg novpn` had made `novpn` Vesktop's primary gid, and xdg-desktop-portal's `/proc/<pid>/root` check only accepts a target whose primary gids match the caller's. Replaced `sg` with `novpn-run`, a static setuid launcher (members of `novpn` only) that adds the supplementary group `vpnbypass` (gid 5280) and drops back to the caller; the mangle and ip6tables rules now match `--gid-owner 5280 --suppl-groups`.
+- **Verified live, then landed:** the user ran `nh os switch` from the PR branch (gaming gen 530), restarted Vesktop and confirmed the fix; groups show gid 100 plus 5280, `novpn-run curl` exits via the home IP and plain `curl` via Proton. `land-prs` merged after CI and deleted the branch (tree identical to the branch).
+
+### Decisions
+- Supplementary group through a setuid helper, because adding a group needs privilege and the primary gid must stay `users`; `novpn` stays as the launch gate so no re-login is needed.
+- `vpnbypass` gets no members, ever (a login group would bypass the VPN for the whole session), and the launcher falls back to plain Vesktop if `novpn-run` cannot run.
+
+### Issues / surprises
+- The old Vesktop instance stops bypassing the VPN the moment the rules change, so it had to be quit from the tray and relaunched; closing the window only minimizes it.
+- `novpn-run` is a new setuid-root binary; an independent read-only review found no exploitable defects and its fixes were applied.
+
+### Next session
+- Carried over unchanged from session 162: restart Steam and confirm GE-Proton under Settings > Compatibility; famdash coredump check; pi-hole gravity run; laptop and natalie-laptop verification; Hermes follow-ups (details in `project-state.md`).
+
+**Commits**: `fbea1d0..56fa20c` (1 commit plus its merge)
+
+Secret-scan: clean (tree + 2,190 commits, all 5 `secrets/*.yaml` encrypted).
+
+---
+
 ## Session: 2026-12-01 (session 162) — GE-Proton added for Steam and live on gaming
 
 **Focus**: The user asked to add `proton-ge-bin` to `modules/gaming.nix`, then to land it; a side question asked whether Lutris would see it too.
@@ -107,36 +132,6 @@ Secret-scan: clean (tree + 2,174 commits, all 5 `secrets/*.yaml` encrypted).
 **Commits**: `22539d9..06b68ff` (PRs #162-#167)
 
 Secret-scan: clean (tree + 2,170 commits, all 5 `secrets/*.yaml` encrypted).
-
----
-
-## Session: 2026-11-23 (session 158) — Hermes on every desktop, Qwen stack removed, 11-22 rollout
-
-**Focus**: Close-only for five conversations: put Hermes on all three desktops, bump and roll out the flake, and land the weekly improve-system PR.
-
-### What changed (and why)
-- **#152:** Hermes moved from `hosts/gaming` into `modules/hermes-agent.nix` in `desktopModules`; the shared OpenRouter key `hermes-env` moved to `secrets/desktop.yaml`. The user's question "won't a rebuild skip the Qwen model now?" had a no: the llama-cpp unit only didn't start at boot, so every gaming closure still carried `llama-cpp-cuda` and the 4.8 GiB GGUF. The whole local stack was removed (about -5.7 GiB, no CUDA compile on bumps).
-- **#151:** `skills.write_approval = false` (now in the shared module), so agent-created skills are written without review. Reading how it takes effect showed `~/.hermes/config.yaml` is deep-merged by `hermes-config-merge`: declared keys are overwritten, removals in Nix never propagate. That explains the leftover `wowaudit:` block.
-- **#154 + #153:** 2026-11-22 flake bump (nixpkgs `2786a2a`, dms, hermes-agent, home-manager, mnemosyne 4.2.0, ponytail, sops-nix) with the hardcoded mnemosyne label bumped in its own commit; plus an `AGENTS.md` line telling Hermes to delegate code work to Claude Code via herdr.
-- **`/fleet-rollout` 2026-11-22:** natalie-laptop gen 123 (zen 7.2.10 pin held, Wi-Fi and tailnet confirmed, `cleanup-host` dropped gen 118) and gaming gen 517 (zen 7.3.4 to 7.3.5, booted 11-23, no failed units). laptop was off and was skipped.
-- **#156:** the weekly improve-system PR (three skills, 6 files) was reviewed by the `manager` agent and landed with a merge commit.
-
-### Decisions
-- Remove the local model stack rather than keep it declared for a one-line revert; the revert path is git history (`78298e3^`).
-- One shared OpenRouter key for all three desktops, accepting that a leak on any host exposes it.
-- Landed #156 with a merge commit although the manager agent suggested squash (the `land-prs` default and the repo's history).
-
-### Issues / surprises
-- The gaming dry-run script again said `switch` despite a kernel bump; `boot` was used.
-- My first `git commit` for #153 failed on an empty message and nothing was committed; the second try worked.
-- The close-only baseline spans conversations from other sessions; only work visible in the transcripts is narrated here.
-
-### Next session
-- Verify Hermes end to end on each desktop (real tool task, memory save through the checker, first `hermes` run on natalie-laptop to approve the hook, OpenRouter spend); rebuild laptop with `/fleet-rollout`; clean up stale local-model references in the competency-test skill and the memory-checker agent prompt; remove the wowaudit block and token files by hand.
-
-**Commits**: `f111d2a..15fd05c` (PRs #151-#154, #156)
-
-Secret-scan: clean (tree + 2,139 commits, all 3 `secrets/*.yaml` encrypted).
 
 ---
 
