@@ -30,10 +30,14 @@
 
   sops.secrets."pinchflat-env".sopsFile = ../../secrets/hosts/gaming.yaml;
 
-  # Matches the setgid/shared-group layout jellyfin-server.nix uses for
-  # /mnt/media/{Movies,Shows,downloads}.
   systemd.tmpfiles.rules = [
+    # Matches the setgid/shared-group layout jellyfin-server.nix uses for
+    # /mnt/media/{Movies,Shows,downloads}.
     "d /mnt/media/YouTube 2775 bosko media -"
+    # Pinchflat never prunes its tmp dir: yt-dlp metadata dumps (up to ~12 MB
+    # of JSON each) and thumbnails piled up to 3.3 GB by 2026-12-02. `e` leaves
+    # mode/owner alone ("-") and ages out anything untouched for 14 days.
+    "e /var/lib/pinchflat/tmp - - - 14d -"
   ];
 
   networking.firewall.interfaces = {
