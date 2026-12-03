@@ -45,6 +45,14 @@ let
       git
       ripgrep
       python3
+      # Small diagnostics Hermes reaches for (hostname, ps, which, dig, ...).
+      hostname
+      procps
+      which
+      less
+      file
+      unzip
+      dnsutils
     ])
     ++ cfg.packages;
     config.Env = [

@@ -142,8 +142,9 @@ in
       # can't use bosko's keyring token (repo, workflow, delete_repo,
       # admin:public_key). GH_TOKEN can't carry a scoped replacement: Hermes
       # strips it from every shell it spawns. It has never used GitHub (0 of its
-      # first 2 sessions). git over ssh still uses bosko's unscoped key, and so
-      # does any ssh: a real boundary (bwrap hiding ~/.ssh) is not built.
+      # first 2 sessions). On gaming Hermes's tools run in a podman container with no
+      # ~/.ssh at all (hosts/gaming/hermes-sandbox.nix); elsewhere they still run
+      # as bosko, so git over ssh and any ssh use bosko's unscoped key there.
       environment.GH_CONFIG_DIR = "${config.users.users.bosko.home}/.hermes/gh-empty";
       # Pin manual approval (a 9B "smart" judge would be worse) and refuse
       # these outright; denies hold even under --yolo. Pattern-based only:
