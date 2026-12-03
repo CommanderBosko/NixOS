@@ -48,6 +48,8 @@ build_pristine() {
     else
       echo "warning: AGENTS.md edit rule not found; sandbox copy left as is" >&2
     fi
+    # The Proposals section (last in the file) routes output to a queue nobody reads in the sandbox.
+    sed -i '/^## Proposals$/,$d' "$tmp/AGENTS.md"
   else
     echo "warning: hosts/gaming/hermes-sandbox-AGENTS.md missing; sandbox keeps the repo's AGENTS.md" >&2
   fi
