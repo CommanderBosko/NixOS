@@ -44,6 +44,7 @@ let
   dnsPort = toString (lib.attrByPath [ "dns" "port" ] 53 ftl.settings);
 
   groupsFile = pkgs.writeText "pihole-clients-groups.json" (builtins.toJSON cfg.groups);
+  listsFile = pkgs.writeText "pihole-clients-lists.json" (builtins.toJSON cfg.lists);
 
   apply = pkgs.writeShellApplication {
     name = "pihole-clients-apply";
@@ -61,6 +62,7 @@ let
 
       clients_file="''${CREDENTIALS_DIRECTORY:?not started by systemd with LoadCredential}/clients.json"
       groups_file="${groupsFile}"
+      lists_file="${listsFile}"
       cli_pw_file="${ftl.configDirectory}/cli_pw"
       dns_port="${dnsPort}"
       api_timeout="${toString cfg.apiTimeout}"
@@ -283,20 +285,24 @@ let
       # One line of JSON per file entry: what to do and the PUT body. Addresses
       # match case-insensitively (FTL itself does), and an existing client is
       # addressed by the spelling it is stored under.
+      # A client is in its group, plus Default when the group is declared with
+      # alsoDefault (so it keeps the lists that sit on Default).
       plan() {
-        jq -c --slurpfile cur "$clients_state" --slurpfile grp "$groups_state" '
+        jq -c --slurpfile cur "$clients_state" --slurpfile grp "$groups_state" --slurpfile decl "$groups_file" '
           to_entries[]
           | .key as $k | .value as $c
           | ($grp[0].groups | map(select(.name == $c.group)) | first) as $g
+          | ($decl[0] | map(select(.name == $c.group)) | first) as $d
           | ($cur[0].clients | map(select((.client | ascii_downcase) == ($c.mac | ascii_downcase))) | first) as $e
+          | (if $g == null then [] else ([$g.id] + (if ($d.alsoDefault // false) then [0] else [] end) | unique) end) as $want
           | {
               pos: ($k + 1),
               client: ($e.client // $c.mac),
-              body: {comment: $c.name, groups: [$g.id]},
+              body: {comment: $c.name, groups: $want},
               action: (
                 if $g == null then "unknown-group"
                 elif $e == null then "create"
-                elif (($e.comment // "") != $c.name) or (($e.groups | sort) != [$g.id]) then "update"
+                elif (($e.comment // "") != $c.name) or (($e.groups | sort) != $want) then "update"
                 else "unchanged" end
               )
             }' "$clients_file"
@@ -342,6 +348,48 @@ let
       log "clients: $n_clients declared, $created created, $updated updated, $unchanged unchanged, $failed failed"
       log "clients not in the file, left untouched: $unmanaged"
 
+      # --- List groups ---------------------------------------------------------
+
+      # Only the group links of the lists named in the file are managed. The lists
+      # themselves come from services.pihole-ftl.lists, so a missing one means its
+      # registration failed: report it, never create it here. Lists not named
+      # keep whatever groups they have.
+      n_lists="$(jq length "$lists_file")"
+      lists_updated=0
+      lists_unchanged=0
+      while IFS= read -r row; do
+        pos="$(jq -r '.pos' <<<"$row")"
+        if [[ "$(jq -r '.missing' <<<"$row")" == true ]]; then
+          failed=$((failed + 1))
+          log "list $pos: one of its groups does not exist"
+          continue
+        fi
+        url="$(jq -r '.url' <<<"$row")"
+        call GET "lists/$(uri "$url")?type=block"
+        if [[ $code != 200 ]]; then
+          failed=$((failed + 1))
+          log "list $pos: cannot read it: HTTP $code $(api_error) (is it in services.pihole-ftl.lists?)"
+          continue
+        fi
+        want="$(jq -c '.ids' <<<"$row")"
+        if jq -e --argjson want "$want" '(.lists[0].groups // [] | sort) == $want' "$body_file" >/dev/null 2>&1; then
+          lists_unchanged=$((lists_unchanged + 1))
+          continue
+        fi
+        call PUT "lists/$(uri "$url")?type=block" "$(jq -c --argjson want "$want" '.lists[0] | {comment: (.comment // ""), enabled: .enabled, groups: $want}' "$body_file")"
+        if write_ok 200; then
+          lists_updated=$((lists_updated + 1))
+        else
+          failed=$((failed + 1))
+          log "list $pos: updating its groups failed: HTTP $code $(api_error)"
+        fi
+      done < <(jq -c --slurpfile grp "$groups_state" '
+        to_entries[]
+        | .key as $k | .value as $l
+        | ($l.groups | map(. as $n | ($grp[0].groups | map(select(.name == $n)) | first | .id))) as $ids
+        | {pos: ($k + 1), url: $l.url, ids: ($ids | sort), missing: ($ids | any(. == null))}' "$lists_file")
+      log "lists: $n_lists declared, $lists_updated updated, $lists_unchanged unchanged"
+
       ((failed == 0)) || die "$failed change(s) failed, see above"
     '';
   };
@@ -381,6 +429,15 @@ in
               default = "";
               description = "Group description. An existing group has it updated to this value.";
             };
+            alsoDefault = lib.mkOption {
+              type = lib.types.bool;
+              default = false;
+              description = ''
+                Keep this group's clients in the Default group too, so they still
+                get every list that sits on Default. Without it a client is in
+                its own group only and loses those lists.
+              '';
+            };
           };
         }
       );
@@ -393,7 +450,37 @@ in
       description = ''
         Groups that must exist before clients are assigned. The built-in
         `Default` group always exists and needs no entry. Which lists a group
-        gets is not managed here.
+        gets is set by `lists`.
+      '';
+    };
+
+    lists = lib.mkOption {
+      type = lib.types.listOf (
+        lib.types.submodule {
+          options = {
+            url = lib.mkOption {
+              type = lib.types.str;
+              description = "Address of a block list that is in services.pihole-ftl.lists.";
+            };
+            groups = lib.mkOption {
+              type = lib.types.nonEmptyListOf lib.types.str;
+              example = [ "iot" ];
+              description = ''
+                Groups the list applies to, replacing whatever it has now (the
+                list stays on Default unless Default is named here). Names come
+                from `groups` or are `Default`.
+              '';
+            };
+          };
+        }
+      );
+      default = [ ];
+      description = ''
+        Group assignment of block lists. The lists themselves are registered by
+        services.pihole-ftl.lists (which can only put them on Default); this
+        moves a list onto other groups once it exists. Lists not named here are
+        left alone. Needs `file`: without it the module is off and this is
+        ignored.
       '';
     };
 
@@ -431,6 +518,14 @@ in
       {
         assertion = lib.length (lib.unique (map (g: g.name) cfg.groups)) == lib.length cfg.groups;
         message = "piHole.clients.groups has duplicate group names.";
+      }
+      {
+        assertion = lib.all (l: lib.all (g: g == "Default" || lib.any (d: d.name == g) cfg.groups) l.groups) cfg.lists;
+        message = "piHole.clients.lists names a group that is not in piHole.clients.groups.";
+      }
+      {
+        assertion = lib.length (lib.unique (map (l: l.url) cfg.lists)) == lib.length cfg.lists;
+        message = "piHole.clients.lists has duplicate URLs.";
       }
     ];
 
