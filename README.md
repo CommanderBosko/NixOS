@@ -145,6 +145,8 @@ Secrets are managed with [sops-nix](https://github.com/Mic92/sops-nix) and commi
 | `bosko` / `natty` login password hashes | `secrets/common.yaml` | admin + all hosts |
 | Tailscale OAuth client credentials for the tailscale-mcp Claude Code connector (`tailscale-mcp-env`; readable by `bosko` only) | `secrets/desktop.yaml` | admin + desktop hosts |
 | Discord webhook URL for the `send-results` Claude Code skill (`discord-webhook-url`; readable by `bosko` only) | `secrets/desktop.yaml` | admin + desktop hosts |
+| OpenRouter API key for Hermes (`hermes-env`; readable by `bosko` only; only gaming uses it) | `secrets/desktop.yaml` | admin + desktop hosts |
+| Homelab credentials Hermes may use (`hermes-secrets-env`: Jellyfin, Immich, Pi-hole; only gaming uses it) | `secrets/hermes.yaml` | admin + desktop hosts |
 | Pinchflat's `SECRET_KEY_BASE` (`pinchflat-env`) | `secrets/hosts/gaming.yaml` | admin + gaming only |
 | Jellyfin API key for Claude-driven Jellyfin automation (`jellyfin-api-key`; not wired into any NixOS module — decrypted on demand) | `secrets/hosts/gaming.yaml` | admin + gaming only |
 

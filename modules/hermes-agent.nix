@@ -9,7 +9,7 @@
 # 53.8 for the old local Qwen3.5-9B; the alias itself was never benchmarked, and
 # Hermes's handling of the "~" id was unverified at the switch). The key reaches
 # ~/.hermes/.env through environmentFiles from the sops secret "hermes-env"
-# (KEY=VALUE lines in secrets/desktop.yaml, one key for all desktops), never the
+# (KEY=VALUE lines in secrets/desktop.yaml), never the
 # store. Hermes sends file contents and tool output to OpenRouter, so the
 # guardrails below stay on.
 #
@@ -33,9 +33,10 @@ let
   } (builtins.readFile ./hermes-memory-check.py);
 in
 {
-  # OpenRouter key for Hermes, as an env file like pinchflat-env. One key shared
-  # by every desktop (secrets/desktop.yaml). owner=bosko so the user-level Home
-  # Manager activation can read it without root.
+  # OpenRouter key for Hermes, as an env file like pinchflat-env. It lives in
+  # secrets/desktop.yaml, so the laptop keys can still decrypt it even though only
+  # gaming uses it. owner=bosko so the user-level Home Manager activation can read
+  # it without root.
   sops.secrets."hermes-env" = {
     sopsFile = ../secrets/desktop.yaml;
     owner = "bosko";
