@@ -5,8 +5,9 @@
 # finds podman by itself, HERMES_DOCKER_BINARY just pins it). The container has no
 # ~/.ssh, no sops key, no gh login, no keyring or D-Bus, no herdr/kitty sockets and
 # none of /run/secrets: only the three homelab credentials Hermes forwards, and
-# ~/hermes-work as /workspace. Gaming-only for now (the wrapper and skills it
-# needs live here); see the PR for the rollout plan.
+# ~/hermes-work as /workspace. Gaming-only by decision (2026-12-03): the other
+# desktops reach Hermes on gaming through herdr, so nothing here is rolled out
+# to them. Hermes on laptop and natalie-laptop still runs unsandboxed as bosko.
 #
 # Still on the host as bosko: the Hermes process itself, its MCP servers (tailscale,
 # nixos), plugins and hooks. The container also skips Hermes's command-approval
