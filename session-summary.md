@@ -4,6 +4,33 @@ _Older entries are in [session-summary-archive.md](session-summary-archive.md)._
 
 ---
 
+## Session: 2026-12-03 (session 165) — Hermes follows OpenRouter's rolling DeepSeek Flash alias
+
+**Focus**: The user asked whether Hermes can use the latest DeepSeek Flash declaratively instead of a frozen version; make the change, apply it on gaming and land it.
+
+### What changed (and why)
+- **`modules/hermes-agent.nix` (#182, `d886ff8`, merge `f2f8a8b`):** `default` is now `~deepseek/deepseek-flash-latest`, OpenRouter's rolling alias (v4.1-flash-1017 today), replacing `deepseek/deepseek-v4-flash`, a frozen April snapshot three Flash releases behind. The header comment says the alias is unbenchmarked and the `~` id was unverified at the switch.
+- **Applied and smoke-tested:** dry-run on gaming was clean (14 derivations of config churn, `switch` recommended); the user switched from the PR branch (gen 532, 08:15 EST), then `hermes -z "Reply with exactly one word: pong"` returned `pong` in about 6 s and the live `~/.hermes/config.yaml` shows the alias. Merged after that with CI already green, merged tree equal to the branch.
+- **Price read, not measured:** input $0.02 vs $0.09 per M, cached input about 18x cheaper, output $0.20 vs $0.18; the cheapest provider serves fp4 weights where the old model's endpoints were fp8.
+
+### Decisions
+- Take the rolling alias knowingly: the model, and the bill, can now change with no commit. The user judged it "unlikely to be worse" and skipped the roughly 41-minute, $0.25 quick-slice benchmark; the 88.5 competency score covers only the old snapshot.
+- `~deepseek/deepseek-flash-latest`, not `~deepseek/deepseek-v4-flash-latest`, which is stuck at 0731.
+
+### Issues / surprises
+- `hermes -z` printed "install out of sync (node/npm/pnpm not installed or outdated)", the same warning `hermes mcp list` already showed (session 149); not diagnosed.
+- gaming's booted generation is 531 now (529 at the last close), so it rebooted since; most likely the nightly shutdown, uptime was not read.
+- The smoke test was a plain chat call: no tool task, memory save or cron has run on the alias.
+
+### Next session
+- Run a real Hermes tool task and a memory save on the alias, and read OpenRouter's activity page for cost after a few days; benchmark with `remote-run.sh` only if behavior looks worse. laptop and natalie-laptop get the alias on their next rebuild. Carried-over items are in `project-state.md`.
+
+**Commits**: `9175de6..f2f8a8b` (1 commit plus its merge)
+
+Secret-scan: clean (tree + 2,198 commits, all 5 `secrets/*.yaml` encrypted).
+
+---
+
 ## Session: 2026-12-02 (session 164) — No old-Pinchflat leftovers; tmp dir cleaned and aged out by a tmpfiles rule
 
 **Focus**: The user asked whether the old Pinchflat left extraneous files behind after the switch to pinchflat-ngx, then had the cruft cleaned and a rule added; a side question about a "Season 2026" card in Jellyfin was explained and left alone.
@@ -103,31 +130,6 @@ Secret-scan: clean (tree + 2,186 commits, all 5 `secrets/*.yaml` encrypted).
 **Commits**: `6659a71` (PR #174, merge `eaee179`); the range since the last close also holds #170/#171 from session 160, not narrated here.
 
 Secret-scan: clean (tree + 2,181 commits, all 5 `secrets/*.yaml` encrypted).
-
----
-
-## Session: 2026-11-27 (session 160) — 11-27 flake bump merged and rolled out to the whole fleet
-
-**Focus**: Close-only. Five conversations since the session 159 close: the 2026-11-27 flake bump (#169), a full `/fleet-rollout` of it, gaming's reboot and a `/fleet-status` sweep. Nothing else was committed.
-
-### What changed (and why)
-- **Flake bump #169:** dms, famdash, hermes-agent, home-manager, mnemosyne and sops-nix moved; nixpkgs did not (still `2786a2a7`). mnemosyne upstream is still 4.2.0 / 0.7.8, so its hardcoded label needed no edit. `flake-check` and `deep-eval-check` passed on all five hosts. Landed with `land-prs` (main is protected).
-- **Fleet rollout (boot mode, Training Mode on):** natalie-laptop gen 124 (zen 7.2.10 pin held, Wi-Fi and tailnet fine), laptop gen 223 (nixpkgs 11-13 to 11-21, kernel 7.3.4 to 7.3.5), famdash gen 4, gaming gen 527 (user rebooted; clean boot), pi-hole untouched at gen 2. `cleanup-host` ran on both laptops. `/fleet-status` afterwards: all five hosts failed none, staged no, reboot no.
-
-### Decisions
-- pi-hole was skipped because its built toplevel was identical to the running one (checked before asking for a downtime window), so household DNS never blipped.
-- famdash skipped `cleanup-host` (flatpak step does not apply; the Pi has its own `nix-gc.timer`); gaming stayed in boot mode although the dry-run script said `switch` (only `dms-shell` and `dux-qt-base` changed).
-
-### Issues / surprises
-- The first famdash verify and sweep raced the Pi's boot and reported it unreachable; one retry a minute later passed. `fleet-rollout` has no post-boot retry for the Pis and its Step 6b does not know they differ (recorded in Known Issues).
-- Claude could not reboot gaming (polkit refused, sudo needs a password), so it was a user hand-off. Gaming's config revision is not recorded, so "gen 527 includes #169" is inferred from build time, not proven.
-
-### Next session
-- Check NIX_LD, the native `claude` build, the Hermes tool list and the memory hook on both laptops; watch pi-hole's first weekly gravity run (Sun 2026-11-29 04:00 EST); then the carried-over Hermes verification, stale local-model cleanup and gaming checks listed in project-state.md.
-
-**Commits**: `d80517d..b4f6aef` (PR #169: flake.lock bump plus its merge)
-
-Secret-scan: clean (tree + 2,174 commits, all 5 `secrets/*.yaml` encrypted).
 
 ---
 
