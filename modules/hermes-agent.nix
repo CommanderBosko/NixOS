@@ -1,8 +1,12 @@
 { config, inputs, lib, pkgs, ... }:
 
-# Hermes Agent on every desktop host (desktopModules). Main model: OpenRouter
-# deepseek/deepseek-v4-flash (2026-11-19: the full 31-item competency suite
-# scored 88.5 on it against 53.8 for the old local Qwen3.5-9B). The key reaches
+# Hermes Agent on every desktop host (desktopModules). Main model: OpenRouter's
+# rolling alias ~deepseek/deepseek-flash-latest, which always points at DeepSeek's
+# newest Flash release (v4.1-flash-1017 as of 2026-12-03), so the model moves
+# without a rebuild. It replaced the pinned deepseek/deepseek-v4-flash snapshot
+# (2026-11-19: the full 31-item competency suite scored 88.5 on that one against
+# 53.8 for the old local Qwen3.5-9B; the alias itself was never benchmarked, and
+# Hermes's handling of the "~" id was unverified at the switch). The key reaches
 # ~/.hermes/.env through environmentFiles from the sops secret "hermes-env"
 # (KEY=VALUE lines in secrets/desktop.yaml, one key for all desktops), never the
 # store. Hermes sends file contents and tool output to OpenRouter, so the
@@ -59,7 +63,7 @@ in
       # the llama.cpp stack; it is in git history.)
       settings.model = {
         provider = "openrouter";
-        default = "deepseek/deepseek-v4-flash";
+        default = "~deepseek/deepseek-flash-latest";
         base_url = null;
         api_key = null;
         api_mode = null;
