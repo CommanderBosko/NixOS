@@ -62,6 +62,17 @@ s = s[: m.start(1)] + block + s[m.end(1):]
 open(path, "w").write(s)
 EOF
   grep -q "single_query_mode: deny" "$snap/config.yaml" || die "config patch failed"
+  # The live config runs Hermes's tools in the podman sandbox (terminal.backend: docker, cwd
+  # /workspace). The suite's fixtures and its disposable repo copy live on the host, so the
+  # snapshot runs them with the local backend instead.
+  python3 -I - "$snap/config.yaml" <<'EOF'
+import re, sys
+path = sys.argv[1]
+s = open(path).read()
+s = re.sub(r"^terminal:\n(?:  .*\n)*", "", s, flags=re.M)
+open(path, "w").write(s + "terminal:\n  backend: local\n")
+EOF
+  grep -q "^  backend: local" "$snap/config.yaml" || die "terminal backend patch failed"
 }
 
 sha() { if [ -e "$1" ]; then (cd "$(dirname "$1")" && find "$(basename "$1")" -type f -print0 | sort -z | xargs -0 -r sha256sum | sha256sum | cut -c1-16); else echo none; fi; }

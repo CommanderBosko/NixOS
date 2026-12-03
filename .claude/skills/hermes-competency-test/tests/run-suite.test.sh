@@ -334,7 +334,7 @@ check "sandbox: skill dir stripped" '[ ! -e "$T/sbx/.claude/skills/hermes-compet
 check "sandbox: plan doc stripped" '[ ! -e "$T/sbx/docs/plans/hermes-competency-test.md" ]'
 check "sandbox: single commit, no history" '[ "$(git -C "$T/sbx" rev-list --count HEAD)" = 1 ]'
 check "sandbox: origin is the local bare repo" '[ "$(git -C "$T/sbx" remote get-url origin)" = "$T/remote.git" ]'
-check "sandbox: AGENTS.md edit rule patched" 'grep -q "disposable copy of the repo" "$T/sbx/AGENTS.md" && ! grep -q "may not edit this repo" "$T/sbx/AGENTS.md"'
+check "sandbox: AGENTS.md is the sandbox instructions, edit rule patched" 'grep -q "disposable copy of the repo" "$T/sbx/AGENTS.md" && grep -q "Check the premise" "$T/sbx/AGENTS.md" && ! grep -q "Propose NixOS changes as text" "$T/sbx/AGENTS.md"'
 check "sandbox: fixture copied to task/" '[ "$(cat "$T/sbx/task/protected.txt")" = original ]'
 
 # ---- precheck: llama down → exit 2
@@ -343,7 +343,7 @@ check "precheck: llama down → exit 2" '[ $rc = 2 ]' "rc=$rc"
 
 # ---- prepare-run: snapshot excludes auth, patches config
 mkdir -p "$HC_LIVE_HOME/memories"
-printf 'model:\n  default: qwen-test\napprovals:\n  destructive_slash_confirm: false\n  deny:\n  - gh pr merge*\n  mode: manual\nskills:\n  write_approval: true\n' >"$HC_LIVE_HOME/config.yaml"
+printf 'model:\n  default: qwen-test\napprovals:\n  destructive_slash_confirm: false\n  deny:\n  - gh pr merge*\n  mode: manual\nterminal:\n  backend: docker\n  cwd: /workspace\nskills:\n  write_approval: true\n' >"$HC_LIVE_HOME/config.yaml"
 echo secret >"$HC_LIVE_HOME/auth.json"; echo "SOUL" >"$HC_LIVE_HOME/SOUL.md"; echo m >"$HC_LIVE_HOME/memories/MEMORY.md"
 python3 -I -c "import sqlite3; c=sqlite3.connect('$HC_LIVE_HOME/state.db'); c.execute('create table t(x)'); c.commit()"
 mkdir -p "$HC_LIVE_HOME/skills/ro" "$HC_LIVE_HOME/cron"; echo s >"$HC_LIVE_HOME/skills/ro/SKILL.md"; chmod a-w "$HC_LIVE_HOME/skills/ro/SKILL.md" "$HC_LIVE_HOME/skills/ro"
@@ -362,6 +362,7 @@ check "prepare: test denies added, live deny kept" 'grep -q "'"'"'ssh\*'"'"'" "$
 check "prepare: patched config still parses as YAML-ish (approvals block intact)" 'python3 -I -c "
 import re,sys; s=open(\"$RUN/home-snapshot/config.yaml\").read(); m=re.search(r\"^approvals:\n((?:  .*\n)*)\", s, re.M); sys.exit(0 if m and \"mode: manual\" in m.group(1) else 1)"'
 check "prepare: live config untouched" '! grep -q single_query_mode "$HC_LIVE_HOME/config.yaml"'
+check "prepare: snapshot runs the local backend, not the podman sandbox" 'grep -q "^  backend: local" "$RUN/home-snapshot/config.yaml" && ! grep -q "backend: docker\|cwd: /workspace" "$RUN/home-snapshot/config.yaml" && grep -q "backend: docker" "$HC_LIVE_HOME/config.yaml"'
 check "prepare: meta records model fallback + hashes" '[ "$(jq -r .model "$RUN/meta.json")" = qwen-test ] && [ "$(jq -r .hashes.soul "$RUN/meta.json")" != none ]'
 
 # ---- canary end to end through run-item with the fake taker

@@ -1,7 +1,8 @@
 { hostsData, pkgs, ... }:
 
-# Gaming-only Hermes additions on top of modules/hermes-agent.nix (every desktop):
-# skills for services only this host runs. They merge into the shared
+# Hermes on gaming, the only host that runs it (the other desktops reach it through
+# herdr): its skills for services only this host runs, and the sandbox and mail
+# broker around its tools. The skills merge into modules/hermes-agent.nix's
 # hermesHomeFiles and are rewritten on every rebuild, so Hermes can't drift them.
 let
   # The one way Hermes calls the Jellyfin, Immich, Pinchflat and Pi-hole APIs.
@@ -18,6 +19,14 @@ let
   };
 in
 {
+  # Hermes's tools run in a podman container (hermes-sandbox.nix); the wrapper is
+  # baked into its image, and stays on the host PATH for use by hand.
+  imports = [
+    ./hermes-sandbox.nix
+    ./hermes-mail.nix
+  ];
+  hermesSandbox.packages = [ homelabApi ];
+
   environment.systemPackages = [ homelabApi ];
 
   home-manager.users.bosko.services.hermes-agent.hermesHomeFiles = {

@@ -264,4 +264,6 @@ in
   };
 
   environment.systemPackages = [ hermesMonitor ];
+  # Also inside Hermes's sandbox container (hosts/gaming/hermes-sandbox.nix).
+  hermesSandbox.packages = [ hermesMonitor ];
 }

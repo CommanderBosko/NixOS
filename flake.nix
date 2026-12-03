@@ -56,7 +56,7 @@
       flake = false;
     };
 
-    # Hermes Agent — AI agent framework by Nous Research (every desktop host).
+    # Hermes Agent — AI agent framework by Nous Research (gaming only).
     # No `follows`: upstream pins its own nixpkgs.
     hermes-agent.url = "github:NousResearch/hermes-agent";
 
@@ -116,8 +116,6 @@
       "${self}/modules/flatpak.nix"
       "${self}/modules/fonts.nix"
       "${self}/modules/herdr.nix"
-      # Hermes Agent CLI on OpenRouter (HM, bosko); key in secrets/desktop.yaml
-      "${self}/modules/hermes-agent.nix"
       "${self}/modules/home-manager.nix"
       "${self}/modules/jellyfin-client.nix"
       # Host metrics for gaming's Prometheus; tailscale0 only
@@ -169,6 +167,9 @@
       "${self}/hosts/gaming/pinchflat.nix"
       "${self}/hosts/gaming/samba-shared.nix"
       "${self}/hosts/gaming/github-runner.nix"
+      # Hermes Agent CLI on OpenRouter (HM, bosko); key in secrets/desktop.yaml.
+      # Gaming only: the other desktops reach it through herdr.
+      "${self}/modules/hermes-agent.nix"
       "${self}/hosts/gaming/hermes-agent.nix"
       "${self}/hosts/gaming/proton-mail.nix"
       "${self}/hosts/gaming/vesktop-direct.nix"
