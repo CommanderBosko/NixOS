@@ -51,6 +51,9 @@ in
         ExecStart = "${broker}/bin/hermes-mail-broker";
         StandardInput = "socket";
         StandardOutput = "socket";
+        # Not the default: StandardError inherits StandardOutput, so the broker's log
+        # line would land in the socket ahead of its JSON reply.
+        StandardError = "journal";
         Environment = [ "PATH=${lib.makeBinPath [ pkgs.himalaya pkgs.libsecret ]}" ];
         NoNewPrivileges = true;
         PrivateTmp = true;

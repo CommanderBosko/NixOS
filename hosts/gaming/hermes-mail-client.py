@@ -30,7 +30,11 @@ def main():
             if not chunk:
                 break
             data += chunk
-        answer = json.loads(data)
+        # The reply is the last line; anything ahead of it is stray log output.
+        lines = data.decode().strip().splitlines()
+        if not lines:
+            raise ValueError("empty reply")
+        answer = json.loads(lines[-1])
     except (OSError, ValueError) as exc:
         sys.stderr.write("mail broker not reachable: %s\n" % exc)
         return 1
