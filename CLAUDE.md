@@ -37,7 +37,7 @@ Before doing a task by hand, check whether an existing skill already covers it a
 
 ## Ask via AskUserQuestion
 
-When you need a decision, choice, or clarification from the user — not just information you can look up yourself — use the **AskUserQuestion** tool rather than asking in plain text. Phrase it as 2-4 concrete options (with a recommended one first); when the answer could be open-ended, the tool's built-in "Other" choice covers free text. This keeps answers structured, makes trade-offs explicit, and avoids an answer getting buried in prose. Reserve plain-text questions for genuinely open, generative prompts where no sensible options exist yet (e.g. "describe the project in your own words").
+When you need a decision, choice, or clarification from the user — not just information you can look up yourself — use the **AskUserQuestion** tool rather than asking in plain text. Phrase it as 2-4 concrete options (with a recommended one first); when the answer could be open-ended, the tool's built-in "Other" choice covers free text. This keeps answers structured, makes trade-offs explicit, and avoids an answer getting buried in prose. Reserve plain-text questions for genuinely open, generative prompts where no sensible options exist yet (e.g. "describe the project in your own words"). Before calling the tool on a non-obvious choice, write each option's trade-off and your recommendation in a few lines of text so the options explain themselves, and don't build follow-up prompts or placeholders from an option the user didn't pick.
 
 ## Read Everything Before Editing
 
@@ -75,7 +75,7 @@ Conventional commits: `type(scope): short description` — lowercase after the c
 
 ## Architecture Overview
 
-Single-flake NixOS config for three hosts: `gaming`, `laptop`, `natalie-laptop`. Shared system modules live under `modules/` (including `desktop-environments/`, the swappable DE modules); shared Home Manager configs under `dotfiles/` (`common/` shared by both users, `bosko/` for bosko-only HM config including the Claude skill sources); host-specific files under `hosts/<hostname>/` (`hardware-configuration.nix`, `environment.nix`, `networking.nix`, plus any host-only services). Run `ls modules/ dotfiles/ hosts/` for the current contents rather than trusting a stale tree here.
+Single-flake NixOS config for five hosts: the desktops `gaming`, `laptop` and `natalie-laptop`, plus the Raspberry Pi 4 hosts `famdash` and `pi-hole`. Shared system modules live under `modules/` (including `desktop-environments/`, the swappable DE modules); shared Home Manager configs under `dotfiles/` (`common/` shared by both users, `bosko/` for bosko-only HM config including the Claude skill sources); host-specific files under `hosts/<hostname>/` (`hardware-configuration.nix`, `environment.nix`, `networking.nix`, plus any host-only services). Run `ls modules/ dotfiles/ hosts/` for the current contents rather than trusting a stale tree here.
 
 ### Module Composition
 
