@@ -82,6 +82,14 @@ in
         api_mode = null;
         context_length = null;
       };
+      # OpenRouter picks an upstream host per request (a 2026-12-03 probe landed on
+      # River, DeepInfra, InferenceNet, Morph...), and its default allows hosts that
+      # retain and train on prompts, including DeepSeek's own endpoint (stored in
+      # China). "deny" limits routing to hosts that don't collect data; a request
+      # with none left fails instead of leaking. Does NOT cover Hermes's auxiliary
+      # calls (provider_routing is not propagated to them), so keep the account-level
+      # privacy toggles on openrouter.ai set as well.
+      settings.provider_routing.data_collection = "deny";
       # OPENROUTER_API_KEY=... (mode 600 in .env once activation merges it), then
       # the home-network credentials from secrets/hermes.yaml.
       environmentFiles = [
