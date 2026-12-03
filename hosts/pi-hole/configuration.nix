@@ -76,6 +76,20 @@
   piHole.webEnvFile = config.sops.secrets."pihole-web-env".path;
   piHole.clients.file = config.sops.secrets."pihole-clients".path;
 
+  # Device classes. Each class keeps Default (every client still gets the base
+  # lists); the stricter HaGeZi Pro list applies to tvs-streamers and iot only.
+  # Obsolete is the group the migrated, unused clients sit in.
+  piHole.clients.groups = [
+    { name = "Obsolete"; description = "Unused clients"; }
+    { name = "computers"; description = "Laptops and desktops"; alsoDefault = true; }
+    { name = "phones-tablets"; description = "Phones and tablets"; alsoDefault = true; }
+    { name = "tvs-streamers"; description = "TVs and streaming sticks (stricter)"; alsoDefault = true; }
+    { name = "iot"; description = "Always-on appliances (stricter)"; alsoDefault = true; }
+  ];
+  piHole.clients.lists = [
+    { url = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt"; groups = [ "tvs-streamers" "iot" ]; }
+  ];
+
   # The pihole-api skill authenticates with Pi-hole's CLI password
   # (/etc/pihole/cli_pw, pihole:pihole 0600). This lets bosko read that one file
   # as root without a sudo password, and nothing else: the rule names the exact

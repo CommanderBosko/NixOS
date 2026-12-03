@@ -12,9 +12,19 @@ let
     0.0.0.0 ads.fixture.org
   '';
 
+  # Only the Strict group (and nobody on Default alone) gets this one: the setup
+  # unit registers it on Default and the clients unit moves it.
+  strictBlocklist = pkgs.writeText "fixture-strict-blocklist.txt" ''
+    0.0.0.0 strict.fixture.org
+  '';
+
+  # 127.0.0.2 and 127.0.0.3 are extra loopback source addresses (dig -b), so one
+  # VM can query as different clients.
   clients = pkgs.writeText "fixture-clients.json" (builtins.toJSON [
     { name = "Test Phone"; mac = "aa:bb:cc:dd:ee:01"; group = "Default"; }
     { name = "Test Old Laptop"; mac = "aa:bb:cc:dd:ee:02"; group = "Obsolete"; }
+    { name = "Strict Client"; mac = "127.0.0.2"; group = "Strict"; }
+    { name = "Plain Client"; mac = "127.0.0.3"; group = "Default"; }
   ]);
 in
 pkgs.testers.runNixOSTest {
@@ -40,6 +50,19 @@ pkgs.testers.runNixOSTest {
         type = "block";
         description = "fixture blocklist";
       }
+      {
+        url = "file://${strictBlocklist}";
+        type = "block";
+        description = "fixture strict blocklist";
+      }
+    ];
+
+    piHole.clients.groups = [
+      { name = "Obsolete"; description = "Unused clients"; }
+      { name = "Strict"; description = "Strict group"; alsoDefault = true; }
+    ];
+    piHole.clients.lists = [
+      { url = "file://${strictBlocklist}"; groups = [ "Strict" ]; }
     ];
 
     # A password makes the API answer 401, so the unit's CLI-password login is
@@ -60,6 +83,7 @@ pkgs.testers.runNixOSTest {
       local-data = [
         ''"good.fixture.org. 60 IN A 192.0.2.10"''
         ''"ads.fixture.org. 60 IN A 192.0.2.66"''
+        ''"strict.fixture.org. 60 IN A 192.0.2.67"''
         ''"github.com. 60 IN A 192.0.2.1"''
         ''"raw.githubusercontent.com. 60 IN A 192.0.2.1"''
       ];
@@ -111,26 +135,48 @@ pkgs.testers.runNixOSTest {
         assert code[0] in "23", code
 
     with subtest("groups and clients were created from the file"):
-        assert sql("SELECT count(*) FROM client;") == "2"
-        assert sql("SELECT count(*) FROM \"group\" WHERE name = 'Obsolete';") == "1"
+        assert sql("SELECT count(*) FROM client;") == "4"
+        assert sql("SELECT count(*) FROM \"group\" WHERE name IN ('Obsolete', 'Strict');") == "2"
         rows = sql(
             "SELECT c.comment || '|' || g.name FROM client c "
             "JOIN client_by_group cg ON cg.client_id = c.id "
-            "JOIN \"group\" g ON g.id = cg.group_id ORDER BY c.comment;"
+            "JOIN \"group\" g ON g.id = cg.group_id ORDER BY c.comment, g.name;"
         )
-        assert rows == "Test Old Laptop|Obsolete\nTest Phone|Default", rows
+        # Strict is declared alsoDefault, so its client sits in Default as well.
+        expected = (
+            "Plain Client|Default\n"
+            "Strict Client|Default\n"
+            "Strict Client|Strict\n"
+            "Test Old Laptop|Obsolete\n"
+            "Test Phone|Default"
+        )
+        assert rows == expected, rows
+
+    with subtest("a list scoped to a group blocks only that group's clients"):
+        machine.wait_until_succeeds("dig +short -b 127.0.0.2 @127.0.0.1 strict.fixture.org | grep -qx 0.0.0.0", timeout=120)
+        machine.succeed("dig +short -b 127.0.0.3 @127.0.0.1 strict.fixture.org | grep -qx 192.0.2.67")
+        # the list on Default still blocks both
+        machine.succeed("dig +short -b 127.0.0.2 @127.0.0.1 ads.fixture.org | grep -qx 0.0.0.0")
+        machine.succeed("dig +short -b 127.0.0.3 @127.0.0.1 ads.fixture.org | grep -qx 0.0.0.0")
+        assert sql(
+            "SELECT group_concat(g.name) FROM adlist a JOIN adlist_by_group ag ON ag.adlist_id = a.id "
+            "JOIN \"group\" g ON g.id = ag.group_id WHERE a.address LIKE '%fixture-strict-blocklist%';"
+        ) == "Strict"
+        machine.succeed("journalctl -u pihole-clients --no-pager | grep -q 'lists: 1 declared, 1 updated, 0 unchanged'")
 
     with subtest("the journal holds no client name or MAC"):
         machine.fail("journalctl -u pihole-clients --no-pager | grep -E 'Test Phone|Test Old Laptop|aa:bb:cc'")
 
     with subtest("re-running the clients unit changes nothing"):
         machine.succeed("systemctl restart pihole-clients.service")
-        assert sql("SELECT count(*) FROM client;") == "2"
+        assert sql("SELECT count(*) FROM client;") == "4"
+        machine.succeed("journalctl -u pihole-clients --no-pager -n 12 | grep -q 'lists: 1 declared, 0 updated, 1 unchanged'")
+        machine.succeed("journalctl -u pihole-clients --no-pager -n 12 | grep -q 'clients: 4 declared, 0 created, 0 updated, 4 unchanged'")
 
     with subtest("restarting FTL re-applies the clients by itself"):
         machine.succeed("systemctl restart pihole-ftl.service")
         machine.wait_for_unit("pihole-clients.service")
-        assert sql("SELECT count(*) FROM client;") == "2"
+        assert sql("SELECT count(*) FROM client;") == "4"
 
     with subtest("the weekly gravity timer exists and a manual run works"):
         machine.succeed("systemctl list-timers --all | grep -q pihole-gravity")

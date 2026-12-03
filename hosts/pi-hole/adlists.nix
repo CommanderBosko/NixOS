@@ -42,4 +42,6 @@
   { url = "https://lists.cyberhost.uk/malware.txt"; description = "Managed by pihole-updatelists"; }
   { url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/tif.txt"; description = "HaGeZi Threat Intelligence Feed - malware/C2/phishing, added via /research 2026-08-25"; }
   { url = "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/Alternate%20versions%20Anti-Malware%20List/AntiMalwareHosts.txt"; description = "DandelionSprout AntiMalwareHosts - malware/PUP/phishing, added via /research 2026-08-25"; }
+  # Registered on Default like the rest; configuration.nix (piHole.clients.lists) moves it to tvs-streamers + iot.
+  { url = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt"; description = "HaGeZi Pro - stricter, tvs-streamers + iot only"; }
 ]
