@@ -13,8 +13,8 @@
 # nixos), plugins and hooks. The container also skips Hermes's command-approval
 # checks, so the container is the boundary, not approvals.deny.
 #
-# What the container does NOT have, on purpose: himalaya and the keyring, so the
-# proton-mail skill does not work from here. Mail needs its own answer.
+# What the container does NOT have, on purpose: himalaya and the keyring. Mail
+# reaches it through a read-only broker on the host (hermes-mail.nix).
 let
   cfg = config.hermesSandbox;
   home = config.users.users.bosko.home;
@@ -63,6 +63,17 @@ let
     ];
   };
   ref = "${image.imageName}:${image.imageTag}";
+
+  # Hermes reads AGENTS.md on the host, from terminal.cwd ("/workspace", a container
+  # path). Without a host /workspace it falls back to whatever directory Hermes was
+  # launched from and never finds the sandbox's instructions. So /workspace on the
+  # host points here: a store directory the container cannot write (the container's
+  # /workspace is the separate ~/hermes-work mount), so an injected model can't
+  # rewrite its own standing instructions.
+  workspaceContext = pkgs.runCommand "hermes-workspace-context" { } ''
+    mkdir $out
+    cp ${./hermes-sandbox-AGENTS.md} $out/AGENTS.md
+  '';
 in
 {
   options.hermesSandbox = {
@@ -70,6 +81,11 @@ in
       type = lib.types.listOf lib.types.package;
       default = [ ];
       description = "Host wrappers (hermes-homelab-api, hermes-monitor, ...) baked into the sandbox image.";
+    };
+    volumes = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Extra host:container mounts for the sandbox (other gaming modules add theirs).";
     };
     image = lib.mkOption {
       type = lib.types.package;
@@ -90,8 +106,12 @@ in
     # subuid range already. Container root maps to bosko on the host.
     virtualisation.podman.enable = true;
 
-    # Hermes's workspace in the container. It was created by hand before.
-    systemd.tmpfiles.rules = [ "d ${home}/hermes-work 0755 bosko users -" ];
+    systemd.tmpfiles.rules = [
+      # Hermes's workspace in the container. It was created by hand before.
+      "d ${home}/hermes-work 0755 bosko users -"
+      # Host-side /workspace, so Hermes finds hermes-sandbox-AGENTS.md (see above).
+      "L+ /workspace - - - - ${workspaceContext}"
+    ];
 
     home-manager.users.bosko = {
       # Loads the image into bosko's rootless store. Hermes would otherwise try to
@@ -127,7 +147,7 @@ in
             "--network"
             "host"
           ];
-          docker_volumes = [ "${home}/hermes-work:/workspace" ];
+          docker_volumes = [ "${home}/hermes-work:/workspace" ] ++ cfg.volumes;
           # A clean container per session: nothing carries over between runs.
           container_persistent = false;
           # Hermes asks for a per-container disk quota; rootless podman has none.

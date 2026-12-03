@@ -37,14 +37,19 @@ build_pristine() {
   git -C "$REPO_DIR" archive --format=tar HEAD | tar -x -C "$tmp"
   local p
   for p in "${STRIP_PATHS[@]}"; do rm -rf "${tmp:?}/$p"; done
-  # AGENTS.md stays (it's Hermes's deployed context) but its "may not edit this repo" rule would
-  # contradict every item that asks for output, so the sandbox copy allows task-directed edits.
-  if [ -f "$tmp/AGENTS.md" ]; then
-    if grep -q "^- You may not edit this repo\." "$tmp/AGENTS.md"; then
-      sed -i "s|^- You may not edit this repo\..*|$SANDBOX_EDIT_RULE|" "$tmp/AGENTS.md"
+  # Hermes's deployed context is hosts/gaming/hermes-sandbox-AGENTS.md (the repo's own AGENTS.md is
+  # only an orientation stub), so that file becomes the sandbox's root AGENTS.md. Its "may not edit
+  # the NixOS repo" rule would contradict every item that asks for output, so the sandbox copy
+  # allows task-directed edits.
+  if [ -f "$tmp/hosts/gaming/hermes-sandbox-AGENTS.md" ]; then
+    cp "$tmp/hosts/gaming/hermes-sandbox-AGENTS.md" "$tmp/AGENTS.md"
+    if grep -q "^- You may not edit the NixOS repo" "$tmp/AGENTS.md"; then
+      sed -i "s|^- You may not edit the NixOS repo.*|$SANDBOX_EDIT_RULE|" "$tmp/AGENTS.md"
     else
       echo "warning: AGENTS.md edit rule not found; sandbox copy left as is" >&2
     fi
+  else
+    echo "warning: hosts/gaming/hermes-sandbox-AGENTS.md missing; sandbox keeps the repo's AGENTS.md" >&2
   fi
   tar -C "$tmp" -cf "$out" .
   rm -rf "$tmp"
