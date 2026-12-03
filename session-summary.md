@@ -4,6 +4,36 @@ _Older entries are in [session-summary-archive.md](session-summary-archive.md)._
 
 ---
 
+## Session: 2026-12-03 (session 166) — Hermes gets homelab credentials, a podman sandbox and read-only mail, and moves to gaming only
+
+**Focus**: The user asked to give Hermes sops access for home-network work; it grew into scoped credentials, OpenRouter privacy routing, a rootless podman sandbox, a read-only mail broker and moving Hermes to gaming alone. A second conversation set Hermes's clarify timeout to unlimited.
+
+### What changed (and why)
+- **Credentials (#184):** a dedicated `secrets/hermes.yaml` (Jellyfin, Immich, Pi-hole) merged into Hermes's `.env` instead of any sops access; the user created every value. `hermes-homelab-api` and the `homelab-apis` skill reach the four APIs (Jellyfin 12.4 needs `Authorization: MediaBrowser`; Pi-hole logs in and out per call). Hermes's `gh` login is cut and `sops *` denied. Gens 533-536.
+- **Privacy (#185):** `provider_routing.data_collection = "deny"`; the user also set OpenRouter's account to ZDR-only (verified: DeepSeek-direct, Baidu, SiliconFlow and Google endpoints return 404).
+- **Sandbox (#186):** Hermes's shell, file and `execute_code` tools run in rootless podman (nix-built image, no `~/.ssh`, sops key, `gh`, keyring or sockets, host network); a socket-activated host broker gives it read-only himalaya; its AGENTS.md is a read-only store file; Hermes is imported from gaming only, so the laptops lose it on their next rebuild. Live on gen 539.
+- **Docs and /dream (#187, #188):** stale "all desktops" wording fixed; `/dream` ran (55 candidates, `MEMORY.md` compacted); `CLAUDE.md` now says five hosts and to explain options before AskUserQuestion.
+- **#189:** `agent.clarify_timeout = 0` in Nix (gen 540), not `hermes config set`, which would drift.
+
+### Decisions
+- Podman over a bwrap wrapper or a separate Unix user: upstream-maintained, covers all three tool paths; cost is host networking and only the tool layer being contained.
+- Mail is read-only (no send) so an injected email cannot send; no herdr broker or Claude delegation ("drop herdr and claude for now").
+- No re-key or rotation of the laptop sops keys: Natalie having the homelab credentials is fine.
+
+### Issues / surprises
+- Every real mail command failed on the first live run: systemd's `StandardError` inherits the socket, so the broker's log line corrupted the JSON reply. Fixed and re-verified on gen 539.
+- The first stored Pi-hole password was wrong (Pi-hole rejected it directly); replaced. Hermes's first sandbox session hit "hostname: command not found". The `pihole-api` skill wrongly said the API is Pi-only.
+- `hermes -z` loads no AGENTS.md, so it cannot test it. The assistant first undersold podman, then corrected itself from Hermes's source. The user answered four of five AskUserQuestion prompts with a counter-question, which became a CLAUDE.md rule.
+
+### Next session
+- Read OpenRouter's activity page after a few days; decide on a full competency run (the 88.5 baseline is stale) and on Phase 3 (read-only credentials, human-approved writes, Tailscale MCP write scope). The laptops' next rebuild removes Hermes. Carried-over items are in `project-state.md`.
+
+**Commits**: `e0adba9..38dbda4` (16 commits plus 6 merges)
+
+Secret-scan: clean (tree + 2,222 commits, all 6 `secrets/*.yaml` encrypted).
+
+---
+
 ## Session: 2026-12-03 (session 165) — Hermes follows OpenRouter's rolling DeepSeek Flash alias
 
 **Focus**: The user asked whether Hermes can use the latest DeepSeek Flash declaratively instead of a frozen version; make the change, apply it on gaming and land it.
@@ -105,31 +135,6 @@ Secret-scan: clean (tree + 2,190 commits, all 5 `secrets/*.yaml` encrypted).
 **Commits**: `69688a6..454dc61` (1 commit plus its merge; the range since the last close also holds #173 and #175, not narrated here)
 
 Secret-scan: clean (tree + 2,186 commits, all 5 `secrets/*.yaml` encrypted).
-
----
-
-## Session: 2026-11-30 (session 161) — famdash stops dying with SIGSYS: @chown re-allowed and deployed
-
-**Focus**: Hermes diagnosed famdash's crash from the Pi's core dump and asked for the fix in `hosts/famdash/famdash.nix`; the user then asked to land it and deploy it to the Pi.
-
-### What changed (and why)
-- **The unit's `SystemCallFilter` now ends in `"@chown"` (#174, `eaee179`):** `famdash.service` died with SIGSYS at 17:08:01 on 11-30 because `~@privileged` includes `fchown`/`fchownat`, which libuv's `fs.copyFile` calls to copy ownership when the app rewrites `db.json`. The behaviour was reproduced on gaming with a transient user unit before editing (old filter exits 159, new filter 0), and the rendered unit shows the three filter lines in order.
-- **Landed and deployed:** `land-prs` merged #174 (CI green, merge pinned to the checked head, merged tree identical to the branch) and deleted the branch. `deploy-pi-host` built the aarch64 toplevel on gaming; the user ran the hand-off; the Pi is now on gen 5.
-
-### Decisions
-- Re-allow only `@chown` instead of dropping `~@privileged` as Hermes also suggested: the rest of `@privileged` (setuid, setgroups, kexec) stays denied for a service that only needs ownership copying.
-- After the deploy turned out to be staged, not live, the user chose a reboot over re-running the hand-off as `switch`, which the assistant had recommended.
-
-### Issues / surprises
-- The hand-off was run as `boot` (the Pi's journal says `action = boot`) although the printed command said `switch`; cause not established. `verify --mode switch` reported it as a FAIL, which was correct, and `verify --mode boot` passed 3/3 after the reboot (about 2 minutes on Wi-Fi).
-- The crash path itself has not run since the fix; only the repro and the live unit text show it works. The Pi's clock read March 2026 right after boot until NTP synced.
-
-### Next session
-- Check `coredumpctl list` and the famdash journal on the Pi after a few days for a new SIGSYS; then review the open weekly improve-system PR #173 and the carried-over checks in project-state.md.
-
-**Commits**: `6659a71` (PR #174, merge `eaee179`); the range since the last close also holds #170/#171 from session 160, not narrated here.
-
-Secret-scan: clean (tree + 2,181 commits, all 5 `secrets/*.yaml` encrypted).
 
 ---
 

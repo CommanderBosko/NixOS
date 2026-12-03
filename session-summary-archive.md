@@ -1,3 +1,28 @@
+## Session: 2026-11-30 (session 161) — famdash stops dying with SIGSYS: @chown re-allowed and deployed
+
+**Focus**: Hermes diagnosed famdash's crash from the Pi's core dump and asked for the fix in `hosts/famdash/famdash.nix`; the user then asked to land it and deploy it to the Pi.
+
+### What changed (and why)
+- **The unit's `SystemCallFilter` now ends in `"@chown"` (#174, `eaee179`):** `famdash.service` died with SIGSYS at 17:08:01 on 11-30 because `~@privileged` includes `fchown`/`fchownat`, which libuv's `fs.copyFile` calls to copy ownership when the app rewrites `db.json`. The behaviour was reproduced on gaming with a transient user unit before editing (old filter exits 159, new filter 0), and the rendered unit shows the three filter lines in order.
+- **Landed and deployed:** `land-prs` merged #174 (CI green, merge pinned to the checked head, merged tree identical to the branch) and deleted the branch. `deploy-pi-host` built the aarch64 toplevel on gaming; the user ran the hand-off; the Pi is now on gen 5.
+
+### Decisions
+- Re-allow only `@chown` instead of dropping `~@privileged` as Hermes also suggested: the rest of `@privileged` (setuid, setgroups, kexec) stays denied for a service that only needs ownership copying.
+- After the deploy turned out to be staged, not live, the user chose a reboot over re-running the hand-off as `switch`, which the assistant had recommended.
+
+### Issues / surprises
+- The hand-off was run as `boot` (the Pi's journal says `action = boot`) although the printed command said `switch`; cause not established. `verify --mode switch` reported it as a FAIL, which was correct, and `verify --mode boot` passed 3/3 after the reboot (about 2 minutes on Wi-Fi).
+- The crash path itself has not run since the fix; only the repro and the live unit text show it works. The Pi's clock read March 2026 right after boot until NTP synced.
+
+### Next session
+- Check `coredumpctl list` and the famdash journal on the Pi after a few days for a new SIGSYS; then review the open weekly improve-system PR #173 and the carried-over checks in project-state.md.
+
+**Commits**: `6659a71` (PR #174, merge `eaee179`); the range since the last close also holds #170/#171 from session 160, not narrated here.
+
+Secret-scan: clean (tree + 2,181 commits, all 5 `secrets/*.yaml` encrypted).
+
+---
+
 ## Session: 2026-11-27 (session 160) — 11-27 flake bump merged and rolled out to the whole fleet
 
 **Focus**: Close-only. Five conversations since the session 159 close: the 2026-11-27 flake bump (#169), a full `/fleet-rollout` of it, gaming's reboot and a `/fleet-status` sweep. Nothing else was committed.
