@@ -40,6 +40,19 @@ in
     owner = "bosko";
   };
 
+  # Home-network credentials Hermes may use (Jellyfin API key, Pi-hole, router,
+  # NAS, ...): KEY=VALUE lines in their own file, secrets/hermes.yaml, so what
+  # Hermes can see is one auditable list. Add one with `sops secrets/hermes.yaml`
+  # and a rebuild; no Nix change. Hermes gets the values only as env vars in
+  # ~/.hermes/.env: it has neither the sops CLI's admin key by design nor any
+  # other secret. Anything it echoes goes to OpenRouter and into
+  # ~/.hermes/sessions, so keep scopes narrow (read-only keys where the service
+  # allows).
+  sops.secrets."hermes-secrets-env" = {
+    sopsFile = ../secrets/hermes.yaml;
+    owner = "bosko";
+  };
+
   home-manager.users.bosko = {
     imports = [ inputs.hermes-agent.homeManagerModules.default ];
 
@@ -69,8 +82,12 @@ in
         api_mode = null;
         context_length = null;
       };
-      # OPENROUTER_API_KEY=... (mode 600 in .env once activation merges it).
-      environmentFiles = [ config.sops.secrets."hermes-env".path ];
+      # OPENROUTER_API_KEY=... (mode 600 in .env once activation merges it), then
+      # the home-network credentials from secrets/hermes.yaml.
+      environmentFiles = [
+        config.sops.secrets."hermes-env".path
+        config.sops.secrets."hermes-secrets-env".path
+      ];
 
       # Same MCP servers as Claude Code (dotfiles/bosko/claude-hm/mcp.nix).
       mcpServers = {
