@@ -180,6 +180,15 @@ in
       # (/skills approve), the same gate-before-save as the memory checker.
       settings.skills.write_approval = false;
 
+      # How long a clarify question blocks the agent before it gives up with "[user
+      # did not respond]": the default is 90 s. 0 = wait forever, so a prompt left
+      # while away from the keyboard is still there when the user gets back.
+      # agent.clarify_timeout is the canonical key (tools/clarify_gateway.py); the
+      # legacy top-level clarify.timeout would override it if ever set, so leave that
+      # one alone. Gaming runs CLI sessions only (no gateway), and
+      # `hermes chat -q` answers a clarify immediately, so those runs don't hang.
+      settings.agent.clarify_timeout = 0;
+
       # Every memory save (the memory tool and Mnemosyne's writers; the
       # matcher is a full-match regex) goes to a Claude checker first (agent prompt in
       # .claude/agents/hermes-memory-checker.md). It keeps, fixes or rejects
