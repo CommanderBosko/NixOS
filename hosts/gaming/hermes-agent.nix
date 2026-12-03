@@ -1,13 +1,31 @@
-{ ... }:
+{ hostsData, pkgs, ... }:
 
 # Gaming-only Hermes additions on top of modules/hermes-agent.nix (every desktop):
 # skills for services only this host runs. They merge into the shared
 # hermesHomeFiles and are rewritten on every rebuild, so Hermes can't drift them.
+let
+  # The one way Hermes calls the Jellyfin, Immich, Pinchflat and Pi-hole APIs.
+  # Credentials come from Hermes's env (secrets/hermes.yaml: JELLYFIN_API_KEY,
+  # IMMICH_API_KEY, PIHOLE_PASSWORD); the base URLs are fixed in the script so a
+  # key can't be sent to a host the model picked. Pi-hole is on the tailnet; its
+  # address comes from hosts.json like every other consumer of it.
+  homelabApi = pkgs.writeShellApplication {
+    name = "hermes-homelab-api";
+    runtimeInputs = [ pkgs.curl pkgs.jq pkgs.coreutils ];
+    text = ''
+      PIHOLE_URL=http://${hostsData.hosts.pi-hole.tailscaleIp}
+    '' + builtins.readFile ./hermes-homelab-api.sh;
+  };
+in
 {
+  environment.systemPackages = [ homelabApi ];
+
   home-manager.users.bosko.services.hermes-agent.hermesHomeFiles = {
     # How to use the user's Proton mail (hosts/gaming/proton-mail.nix).
     "skills/email/proton-mail/SKILL.md" = ./hermes-proton-mail-skill.md;
     # Read-only view of the monitoring stack (hosts/gaming/monitoring.nix).
     "skills/monitoring/homelab-monitoring/SKILL.md" = ./hermes-monitoring-skill.md;
+    # Jellyfin, Immich, Pinchflat and Pi-hole APIs, through hermes-homelab-api.
+    "skills/homelab/homelab-apis/SKILL.md" = ./hermes-homelab-apis-skill.md;
   };
 }
