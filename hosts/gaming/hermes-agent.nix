@@ -18,6 +18,11 @@ let
   };
 in
 {
+  # Hermes's tools run in a podman container (hermes-sandbox.nix); the wrapper is
+  # baked into its image, and stays on the host PATH for use by hand.
+  imports = [ ./hermes-sandbox.nix ];
+  hermesSandbox.packages = [ homelabApi ];
+
   environment.systemPackages = [ homelabApi ];
 
   home-manager.users.bosko.services.hermes-agent.hermesHomeFiles = {
