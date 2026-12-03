@@ -5,7 +5,7 @@ description: Authenticate to the pi-hole host's local REST API (session-based au
 
 # Pi-hole API
 
-Run authenticated calls against the pi-hole host's local REST API (`http://127.0.0.1/api/...`, reachable only from the pi-hole host itself) without hand-rolling the curl/SID dance each time. (Bucket: Utility)
+Run authenticated calls against the pi-hole host's local REST API (`http://127.0.0.1/api/...` on the pi-hole host; the API is also reachable over Tailscale at the host's tailnet address, which Hermes's `hermes-homelab-api` uses, but this skill's script runs on the host) without hand-rolling the curl/SID dance each time. (Bucket: Utility)
 
 ## Arguments
 
