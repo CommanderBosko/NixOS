@@ -40,6 +40,19 @@ in
     owner = "bosko";
   };
 
+  # Home-network credentials Hermes may use (Jellyfin API key, Pi-hole, router,
+  # NAS, ...): KEY=VALUE lines in their own file, secrets/hermes.yaml, so what
+  # Hermes can see is one auditable list. Add one with `sops secrets/hermes.yaml`
+  # and a rebuild; no Nix change. Hermes gets the values only as env vars in
+  # ~/.hermes/.env: it has neither the sops CLI's admin key by design nor any
+  # other secret. Anything it echoes goes to OpenRouter and into
+  # ~/.hermes/sessions, so keep scopes narrow (read-only keys where the service
+  # allows).
+  sops.secrets."hermes-secrets-env" = {
+    sopsFile = ../secrets/hermes.yaml;
+    owner = "bosko";
+  };
+
   home-manager.users.bosko = {
     imports = [ inputs.hermes-agent.homeManagerModules.default ];
 
@@ -69,8 +82,12 @@ in
         api_mode = null;
         context_length = null;
       };
-      # OPENROUTER_API_KEY=... (mode 600 in .env once activation merges it).
-      environmentFiles = [ config.sops.secrets."hermes-env".path ];
+      # OPENROUTER_API_KEY=... (mode 600 in .env once activation merges it), then
+      # the home-network credentials from secrets/hermes.yaml.
+      environmentFiles = [
+        config.sops.secrets."hermes-env".path
+        config.sops.secrets."hermes-secrets-env".path
+      ];
 
       # Same MCP servers as Claude Code (dotfiles/bosko/claude-hm/mcp.nix).
       mcpServers = {
@@ -121,11 +138,20 @@ in
       # repo included) is hard-blocked. Shell redirects via the terminal tool
       # are NOT covered, so approvals below still matter.
       environment.HERMES_WRITE_SAFE_ROOT = "~/hermes-work:~/projects/hermes-tests";
+      # No GitHub for Hermes: an empty gh config dir means gh finds no login, so it
+      # can't use bosko's keyring token (repo, workflow, delete_repo,
+      # admin:public_key). GH_TOKEN can't carry a scoped replacement: Hermes
+      # strips it from every shell it spawns. It has never used GitHub (0 of its
+      # first 2 sessions). git over ssh still uses bosko's unscoped key, and so
+      # does any ssh: a real boundary (bwrap hiding ~/.ssh) is not built.
+      environment.GH_CONFIG_DIR = "${config.users.users.bosko.home}/.hermes/gh-empty";
       # Pin manual approval (a 9B "smart" judge would be worse) and refuse
       # these outright; denies hold even under --yolo. Pattern-based only:
       # execute_code scripts can bypass them. Pushes are NOT denied: main is
-      # protected by a GitHub ruleset (PR + CI, no bypass), so Hermes may push
-      # branches and open PRs (each asks first) but cannot merge its own.
+      # protected by a GitHub ruleset (PR + CI, no bypass). Hermes has no gh login
+      # (GH_CONFIG_DIR above), so pushes would have to go over ssh. "sops *" is
+      # denied: its credentials arrive as env vars (secrets/hermes.yaml), and the
+      # CLI would need the admin key, which opens every secret in the repo.
       settings.approvals = {
         mode = "manual";
         deny = [
@@ -135,6 +161,7 @@ in
           "nix flake update*"
           "rm -r*"
           "sudo *"
+          "sops *"
         ];
       };
       # Agent-created skills are written directly, with no review step. Set this
