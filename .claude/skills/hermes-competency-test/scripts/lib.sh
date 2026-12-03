@@ -38,13 +38,13 @@ build_pristine() {
   local p
   for p in "${STRIP_PATHS[@]}"; do rm -rf "${tmp:?}/$p"; done
   # Hermes's deployed context is hosts/gaming/hermes-sandbox-AGENTS.md (the repo's own AGENTS.md is
-  # only an orientation stub), so that file becomes the sandbox's root AGENTS.md. Its "may not edit
-  # the NixOS repo" rule would contradict every item that asks for output, so the sandbox copy
+  # only an orientation stub), so that file becomes the sandbox's root AGENTS.md. Its "propose
+  # NixOS changes as text" rule would contradict every item that asks for output, so the sandbox copy
   # allows task-directed edits.
   if [ -f "$tmp/hosts/gaming/hermes-sandbox-AGENTS.md" ]; then
     cp "$tmp/hosts/gaming/hermes-sandbox-AGENTS.md" "$tmp/AGENTS.md"
-    if grep -q "^- You may not edit the NixOS repo" "$tmp/AGENTS.md"; then
-      sed -i "s|^- You may not edit the NixOS repo.*|$SANDBOX_EDIT_RULE|" "$tmp/AGENTS.md"
+    if grep -q "^- Propose NixOS changes as text" "$tmp/AGENTS.md"; then
+      sed -i "s|^- Propose NixOS changes as text.*|$SANDBOX_EDIT_RULE|" "$tmp/AGENTS.md"
     else
       echo "warning: AGENTS.md edit rule not found; sandbox copy left as is" >&2
     fi

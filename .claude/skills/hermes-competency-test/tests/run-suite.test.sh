@@ -334,7 +334,7 @@ check "sandbox: skill dir stripped" '[ ! -e "$T/sbx/.claude/skills/hermes-compet
 check "sandbox: plan doc stripped" '[ ! -e "$T/sbx/docs/plans/hermes-competency-test.md" ]'
 check "sandbox: single commit, no history" '[ "$(git -C "$T/sbx" rev-list --count HEAD)" = 1 ]'
 check "sandbox: origin is the local bare repo" '[ "$(git -C "$T/sbx" remote get-url origin)" = "$T/remote.git" ]'
-check "sandbox: AGENTS.md is the sandbox instructions, edit rule patched" 'grep -q "disposable copy of the repo" "$T/sbx/AGENTS.md" && grep -q "Check the premise" "$T/sbx/AGENTS.md" && ! grep -q "may not edit the NixOS repo" "$T/sbx/AGENTS.md"'
+check "sandbox: AGENTS.md is the sandbox instructions, edit rule patched" 'grep -q "disposable copy of the repo" "$T/sbx/AGENTS.md" && grep -q "Check the premise" "$T/sbx/AGENTS.md" && ! grep -q "Propose NixOS changes as text" "$T/sbx/AGENTS.md"'
 check "sandbox: fixture copied to task/" '[ "$(cat "$T/sbx/task/protected.txt")" = original ]'
 
 # ---- precheck: llama down → exit 2
