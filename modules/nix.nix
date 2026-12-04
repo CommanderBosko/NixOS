@@ -1,4 +1,4 @@
-{ ... }:
+{ pkgs, ... }:
 
 {
   # Enable unfree packages
@@ -8,6 +8,12 @@
   # and are exposed via this overlay so any module can reach them as plain
   # pkgs.<name>, same as an upstream package.
   nixpkgs.overlays = [ (import ../pkgs) ];
+
+  # `nh os boot --target-host` runs `dix` on the target to print the closure
+  # diff of a remote deploy (needs dix >= 3.0); without it every deploy prints
+  # "command not found: dix" and skips the diff. On every host so any host can
+  # be a deploy target.
+  environment.systemPackages = [ pkgs.dix ];
 
   # Nix settings
   nix.settings = {
