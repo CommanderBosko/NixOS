@@ -8,10 +8,25 @@
 # wrapper the upstream installer generates.
 let
   py = pkgs.python314Packages;
+  inherit (pkgs) lib;
+
+  # Versions are read from the flake input itself, so `nix flake update` never
+  # leaves them stale. The core's version is setuptools-dynamic
+  # (mnemosyne.__version__); the adapter's is static in its pyproject.toml.
+  coreVersion =
+    let
+      versionLine =
+        lib.findFirst (lib.hasPrefix "__version__")
+          (throw "hermes-mnemosyne: no __version__ line in mnemosyne/__init__.py")
+          (lib.splitString "\n" (builtins.readFile "${src}/mnemosyne/__init__.py"));
+    in
+    builtins.head (builtins.match ''__version__ *= *"([^"]+)".*'' versionLine);
+  adapterVersion =
+    (fromTOML (builtins.readFile "${src}/integrations/hermes/pyproject.toml")).project.version;
 
   mnemosyne-memory = py.buildPythonPackage {
     pname = "mnemosyne-memory";
-    version = "4.2.0";
+    version = coreVersion;
     inherit src;
     pyproject = true;
     build-system = [ py.setuptools ];
@@ -29,7 +44,7 @@ let
 
   mnemosyne-hermes = py.buildPythonPackage {
     pname = "mnemosyne-hermes";
-    version = "0.7.8";
+    version = adapterVersion;
     src = "${src}/integrations/hermes";
     pyproject = true;
     build-system = [ py.setuptools ];

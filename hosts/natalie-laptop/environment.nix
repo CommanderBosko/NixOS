@@ -21,13 +21,28 @@ in
   # iwlwifi.power_save=0 — only zen 7.2.10 has booted Wi-Fi here (2026-11-15).
   # Laptop and gaming boot 7.3.4-zen2 fine. Root cause not found; revisit when a
   # newer zen is tried with the user at the machine (keep gen 118 as fallback).
-  # Lift: delete kernelPkgs, the overlay, this line, and the nixpkgs-kernel input.
+  # Lift: delete kernelPkgs, the overlay, the virtualbox extension, this line,
+  # and the nixpkgs-kernel input.
   # The current nixpkgs' aggregateModules expects the kernel build to emit
   # modules.cer, which 7.2.10 doesn't, so use the aggregator from the same pin.
   nixpkgs.overlays = [
     (_final: _prev: { inherit (kernelPkgs) aggregateModules; })
   ];
-  boot.kernelPackages = lib.mkForce kernelPkgs.linuxPackages_zen;
+  # Likewise virtualbox-host.nix (current nixpkgs) overrides the kernel-module
+  # package's `virtualboxHardened` argument, but the pinned set still ships the
+  # old `virtualbox` one (arg `virtualbox`), so eval fails with "unexpected
+  # argument 'virtualboxHardened'" (2026-12-03 nixpkgs bump). Build the module
+  # from the current nixpkgs' recipe against this kernel instead; the module
+  # replaces the placeholder argument with the real host package.
+  boot.kernelPackages = lib.mkForce (
+    kernelPkgs.linuxPackages_zen.extend (
+      final: _prev: {
+        virtualbox = final.callPackage "${pkgs.path}/pkgs/by-name/vi/virtualbox/kernel.nix" {
+          inherit (pkgs) virtualboxHardened;
+        };
+      }
+    )
+  );
 
   # Services
   services = {
