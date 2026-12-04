@@ -43,7 +43,7 @@ In the commands below `P` means `/home/bosko/NixOS/.claude/skills/hermes-inbox/s
 
 ## Gotchas
 
-- **A proposal is evidence, not truth.** On 2026-12-03 Hermes reported a wrong blocked-domain count and left out a deletion it had made. Verify before building on it.
+- **A proposal is evidence, not truth.** On 2026-12-03 Hermes reported a blocked-domain count that did not match the live API, and its Pi-hole proposal rested on two false claims about the repo. Verify before building on it. (Its migration clients were not deleted by Hermes: a boot-time gravity swap race erased them, see pihole.nix.)
 - **Live API changes are imperative.** Pi-hole's `pihole-clients` and the adlist module only add, so a PR must say which live state it will converge with and which stays imperative.
 - **A dry-run only evaluates gaming.** For `pi-hole` and `famdash` use `deep-eval-check`; shipping to a Pi is `deploy-pi-host`, a user hand-off.
 - **This is half of a contract.** The format Hermes writes lives in the `## Proposals` section of `hosts/gaming/hermes-sandbox-AGENTS.md`, live only after gaming's rebuild and a new Hermes session. The script validates only `title`, `host` and `kind`: change both together.

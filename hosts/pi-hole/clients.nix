@@ -537,7 +537,9 @@ in
       # setup unit is only a soft dependency: a failed list download there
       # must not stop the clients from being applied.
       requires = [ "pihole-ftl.service" ];
-      after = [ "pihole-ftl.service" ] ++ setupUnit;
+      # After gravity too, when a run of it is queued: its gravity.db swap would
+      # erase whatever this unit wrote while it ran.
+      after = [ "pihole-ftl.service" "pihole-gravity.service" ] ++ setupUnit;
       wants = setupUnit;
 
       serviceConfig = {
