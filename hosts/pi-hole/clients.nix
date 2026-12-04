@@ -84,11 +84,21 @@ let
       code=000
       last_error=""
       logged_in=false
+      # Counted so a failure says whether sessions were opened and not closed.
+      login_attempts=0
+      sessions_opened=0
 
       log() { echo "pihole-clients: $*"; }
       die() {
         echo "pihole-clients: error: $*" >&2
         exit 1
+      }
+      # Exit status 75 (EX_TEMPFAIL) is the only one systemd retries: FTL's API
+      # was not usable in time. Every other failure is a config or data problem
+      # that a retry would only repeat.
+      die_retry() {
+        echo "pihole-clients: error: $*" >&2
+        exit 75
       }
 
       # call METHOD PATH [JSON]: the HTTP status goes to $code, the response
@@ -156,6 +166,7 @@ let
           return 1
         fi
         payload="$(jq -Rsc '{password: rtrimstr("\n")}' "$cli_pw_file")"
+        login_attempts=$((login_attempts + 1))
         call POST auth "$payload"
         sid="$(jq -r 'select(.session.valid == true) | .session.sid // empty' "$body_file" 2>/dev/null)" || sid=""
         if [[ $code != 200 || -z $sid ]]; then
@@ -163,6 +174,7 @@ let
           return 1
         fi
         printf 'sid: %s\n' "$sid" >"$sid_file"
+        sessions_opened=$((sessions_opened + 1))
       }
 
       # One readiness attempt: API published, session open, gravity.db usable.
@@ -180,6 +192,9 @@ let
         case $code in
           200) return 0 ;;
           401)
+            # Log the rejected session out before the next iteration opens
+            # another, so a retry loop cannot use up FTL's few session slots.
+            call DELETE auth || true
             logged_in=false
             : >"$sid_file"
             last_error="session rejected"
@@ -234,11 +249,11 @@ let
       deadline=$((SECONDS + api_timeout))
       until ready; do
         if ((SECONDS >= deadline)); then
-          die "FTL API not ready after $api_timeout s (last problem: $last_error)"
+          die_retry "FTL API not ready after $api_timeout s (last problem: $last_error; $login_attempts login attempt(s), $sessions_opened session(s) opened)"
         fi
         sleep 2
       done
-      log "API ready"
+      log "API ready after $login_attempts login attempt(s), $sessions_opened session(s) opened"
 
       failed=0
 
@@ -542,11 +557,24 @@ in
       after = [ "pihole-ftl.service" "pihole-gravity.service" ] ++ setupUnit;
       wants = setupUnit;
 
+      # A run that ends with exit status 75 (FTL's API not ready in time, for
+      # example a full session table after a restart) is retried; five tries
+      # in half an hour at most, then the unit stays failed for someone to look
+      # at. A failed unit is not restarted by an FTL restart, so without this
+      # one bad start left the clients unapplied until a manual start.
+      unitConfig = {
+        StartLimitIntervalSec = 1800;
+        StartLimitBurst = 5;
+      };
+
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
         ExecStart = lib.getExe apply;
         TimeoutStartSec = cfg.apiTimeout + 60;
+        Restart = "no";
+        RestartForceExitStatus = "75";
+        RestartSec = 30;
 
         # /etc/pihole is 0700 pihole:pihole and cli_pw lives in it, so the
         # unit has to run as the FTL user. The client list comes in as a
