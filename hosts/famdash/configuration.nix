@@ -60,6 +60,7 @@
   };
 
   environment.systemPackages = with pkgs; [
+    dix # nh's remote diff on deploy runs it here (needs dix >= 3.0)
     tmux
   ];
 }
