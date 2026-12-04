@@ -1,3 +1,27 @@
+## Session: 2026-12-01 (session 162) — GE-Proton added for Steam and live on gaming
+
+**Focus**: The user asked to add `proton-ge-bin` to `modules/gaming.nix`, then to land it; a side question asked whether Lutris would see it too.
+
+### What changed (and why)
+- **`programs.steam.extraCompatPackages = [ pkgs.proton-ge-bin ];` (#176, `454dc61`):** the option rather than `systemPackages`, because Steam only lists compat tools handed to it through `STEAM_EXTRA_COMPAT_TOOLS_PATHS`, which the module sets and merges with the existing `extraEnv` override. The dry-run showed one new path (143 KiB), Steam's FHS envs rebuilt, no kernel or driver change, recommendation `switch`.
+- **Landed and applied:** committed on a new branch (main is protected), pushed, PR opened, `land-prs` waited for CI and merged pinned to the checked head; the merged tree matched the branch and both branches were deleted. The user rebuilt (gen 529, live switch) and the closure holds the tool.
+
+### Decisions
+- Lutris stays out: the Lutris 0.5.22 source only reads the env var inside Steam's wrapper and lists *subdirectories* of each path, while the Nix output has `proton` at its root. The user picked Steam-only over an untested Home Manager symlink.
+
+### Issues / surprises
+- #173 (weekly sweep) and #175 (previous close) had both merged before this conversation, so project-state's "open PR #173" was stale; fixed in this close.
+- Not checked: GE-Proton in Steam's dropdown after a fresh launch, and a game run under it.
+
+### Next session
+- Restart Steam on gaming and confirm GE-Proton under Settings > Compatibility; then the carried-over checks in project-state.md (famdash coredumps, pi-hole gravity run, laptop verification, Hermes).
+
+**Commits**: `69688a6..454dc61` (1 commit plus its merge; the range since the last close also holds #173 and #175, not narrated here)
+
+Secret-scan: clean (tree + 2,186 commits, all 5 `secrets/*.yaml` encrypted).
+
+---
+
 ## Session: 2026-11-30 (session 161) — famdash stops dying with SIGSYS: @chown re-allowed and deployed
 
 **Focus**: Hermes diagnosed famdash's crash from the Pi's core dump and asked for the fix in `hosts/famdash/famdash.nix`; the user then asked to land it and deploy it to the Pi.
