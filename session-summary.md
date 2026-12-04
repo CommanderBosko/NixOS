@@ -4,6 +4,33 @@ _Older entries are in [session-summary-archive.md](session-summary-archive.md)._
 
 ---
 
+## Session: 2026-12-03 (session 167) — `dix` on famdash, deployed; pi-hole was already deployed
+
+**Focus**: The user asked whether `dix` was on famdash yet; it was not, so it was added, landed and deployed, and a follow-up question showed pi-hole had already been deployed.
+
+### What changed (and why)
+- **`dix` on famdash (#196, merge `328674f`):** one line in `hosts/famdash/configuration.nix`, the same as pi-hole's `9a25129`. nh needs `dix` >= 3.0.0 on the target to show the closure diff of a remote deploy; famdash's nixpkgs has 3.0.0. Evaluated before the commit (toplevel `drvPath`), CI green, merged tree equal to the branch tree, branch deleted.
+- **Deployed with `deploy-pi-host` (switch):** built on gaming, the user ran the hand-off, `verify` passed 3 of 3 (running toplevel == built, no failed units, no reboot pending). famdash is gen 6; `dix 3.0.0` is on its PATH.
+- **`tmux` stays on famdash:** asked whether it is needed; nothing depends on it, it is the `new-host` template's convention. Left alone.
+
+### Decisions
+- Treat a memory note's "deploy owed" as a lead, not a fact: the assistant told the user pi-hole's `dix`, #194 and #195 were still waiting; a live check showed pi-hole running exactly `main`'s toplevel (gen 5, 20:23 EST). The stale lines in two memory notes were corrected and a feedback note was added.
+
+### Issues / surprises
+- The range since the session 166 close also holds #191-#195 from other conversations (Hermes proposal queue; pi-hole group-scoped lists, 9 more clients, the boot gravity race fix, the clients retry and API logout, `dix`). They were not witnessed here; their state is recorded from commits and memory notes, and pi-hole's gen 5 contains all of them.
+- The famdash hand-off ran as a real switch this time, unlike the 11-30 one that recorded `action = boot`; the cause of that one is still unknown.
+
+### Next session
+- famdash: `coredumpctl list` and `journalctl -u famdash | grep 'status=31'` (no entry expected after 2026-11-30 17:08:01); confirm nh prints a closure diff on the next deploy.
+- pi-hole: next weekly gravity run Sun 2026-12-06 04:00 EST; after its next reboot check blocked domains and the 17 clients.
+- Hermes proposal queue: rebuild gaming and run `hermes chat -Q -q` once to confirm a well-formed proposal.
+
+**Commits**: `31673b1..328674f` (9 non-merge commits, one from this conversation: `e5d79cc`)
+
+Secret-scan: clean (tree + 2,239 commits, all 6 `secrets/*.yaml` encrypted).
+
+---
+
 ## Session: 2026-12-03 (session 166) — Hermes gets homelab credentials, a podman sandbox and read-only mail, and moves to gaming only
 
 **Focus**: The user asked to give Hermes sops access for home-network work; it grew into scoped credentials, OpenRouter privacy routing, a rootless podman sandbox, a read-only mail broker and moving Hermes to gaming alone. A second conversation set Hermes's clarify timeout to unlimited.
@@ -111,30 +138,6 @@ Secret-scan: clean (tree + 2,194 commits, all 5 `secrets/*.yaml` encrypted).
 **Commits**: `fbea1d0..56fa20c` (1 commit plus its merge)
 
 Secret-scan: clean (tree + 2,190 commits, all 5 `secrets/*.yaml` encrypted).
-
----
-
-## Session: 2026-12-01 (session 162) — GE-Proton added for Steam and live on gaming
-
-**Focus**: The user asked to add `proton-ge-bin` to `modules/gaming.nix`, then to land it; a side question asked whether Lutris would see it too.
-
-### What changed (and why)
-- **`programs.steam.extraCompatPackages = [ pkgs.proton-ge-bin ];` (#176, `454dc61`):** the option rather than `systemPackages`, because Steam only lists compat tools handed to it through `STEAM_EXTRA_COMPAT_TOOLS_PATHS`, which the module sets and merges with the existing `extraEnv` override. The dry-run showed one new path (143 KiB), Steam's FHS envs rebuilt, no kernel or driver change, recommendation `switch`.
-- **Landed and applied:** committed on a new branch (main is protected), pushed, PR opened, `land-prs` waited for CI and merged pinned to the checked head; the merged tree matched the branch and both branches were deleted. The user rebuilt (gen 529, live switch) and the closure holds the tool.
-
-### Decisions
-- Lutris stays out: the Lutris 0.5.22 source only reads the env var inside Steam's wrapper and lists *subdirectories* of each path, while the Nix output has `proton` at its root. The user picked Steam-only over an untested Home Manager symlink.
-
-### Issues / surprises
-- #173 (weekly sweep) and #175 (previous close) had both merged before this conversation, so project-state's "open PR #173" was stale; fixed in this close.
-- Not checked: GE-Proton in Steam's dropdown after a fresh launch, and a game run under it.
-
-### Next session
-- Restart Steam on gaming and confirm GE-Proton under Settings > Compatibility; then the carried-over checks in project-state.md (famdash coredumps, pi-hole gravity run, laptop verification, Hermes).
-
-**Commits**: `69688a6..454dc61` (1 commit plus its merge; the range since the last close also holds #173 and #175, not narrated here)
-
-Secret-scan: clean (tree + 2,186 commits, all 5 `secrets/*.yaml` encrypted).
 
 ---
 
