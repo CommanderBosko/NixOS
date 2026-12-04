@@ -110,6 +110,7 @@
   ];
 
   environment.systemPackages = with pkgs; [
+    dix # nh's remote diff on deploy runs it here (needs dix >= 3.0)
     dnsutils # dig, for checking the resolver by hand
     jq # the pihole-api skill parses API responses with it
     tmux

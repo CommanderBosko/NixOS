@@ -93,8 +93,9 @@ in
       default = "Sun *-*-* 04:00:00";
       description = ''
         systemd calendar expression for the weekly gravity update (blocklist
-        refresh), which replaces the old install's cron job. Persistent, so a
-        run missed while the Pi was off happens at the next boot.
+        refresh), which replaces the old install's cron job. Not Persistent:
+        FTL's setup unit already runs gravity at every start, and a catch-up
+        run at boot overlapped pihole-clients (see the timer below).
       '';
     };
   };
@@ -323,9 +324,14 @@ in
     systemd.timers.pihole-gravity = {
       description = "Weekly Pi-hole gravity update";
       wantedBy = [ "timers.target" ];
+      # Deliberately not Persistent. A catch-up run fired at boot (2026-11-27 and
+      # 2026-12-04) right as pihole-clients applied the groups and clients, and
+      # the gravity.db swap at the end of that run erased what the clients unit
+      # had just written. FTL's setup unit already runs gravity at every start,
+      # so a missed week costs nothing.
       timerConfig = {
         OnCalendar = cfg.gravitySchedule;
-        Persistent = true;
+        Persistent = false;
       };
     };
   };
