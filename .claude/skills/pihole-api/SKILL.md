@@ -20,7 +20,7 @@ If the user's phrasing doesn't map cleanly to one of the common calls below, pas
 
 ## How auth works
 
-Pi-hole v6's API is session-based: you POST the CLI password (`/etc/pihole/cli_pw`, readable only by root and the `pihole` user; `hosts/pi-hole/configuration.nix` lets bosko read exactly that file with one passwordless `sudo` rule, nothing else) to `/api/auth` to mint a session ID (SID), then send that SID as a `sid:` header on every subsequent call. `scripts/pihole-api.sh` does this whole dance in one SSH round-trip per invocation — call it fresh each time rather than trying to cache a SID between calls.
+Pi-hole v6's API is session-based: you POST the CLI password (`/etc/pihole/cli_pw`, readable only by root and the `pihole` user; `hosts/pi-hole/configuration.nix` lets bosko read exactly that file with one passwordless `sudo` rule, nothing else) to `/api/auth` to mint a session ID (SID), then send that SID as a `sid:` header on every subsequent call. `scripts/pihole-api.sh` does this whole dance in one SSH round-trip per invocation — call it fresh each time rather than trying to cache a SID between calls. The script logs its session out on exit.
 
 ## Steps
 
@@ -71,6 +71,7 @@ Pi-hole v6's API is session-based: you POST the CLI password (`/etc/pihole/cli_p
 
 ## Gotchas
 
+- **Close every session you open.** FTL has a fixed number of API seats (`webserver.api.max_sessions`) and a session lasts 30 minutes, so one that is never logged out holds its seat that long. A full table fails every login, `pihole-clients`' at boot included, with HTTP 429 `api_seats_exceeded`. `pihole-api.sh` logs out on exit; anything that calls `/api/auth` directly must send `DELETE /api/auth` with its `sid:` header. A CLI-password session cannot list sessions (`GET /api/auth/sessions` answers `forbidden`), so a full table cannot be inspected from here: wait for it to drain or restart FTL.
 - `type` (`block`/`allow`) belongs in the **query string**, not the JSON body, for every `/api/lists` call — see Step 2.
 - Gravity rebuilds are a hand-off (`sudo systemctl start pihole-gravity.service`), not an API call: only `cli_pw` is passwordless on this host.
 - List PUT/DELETE addresses must be URL-encoded as the path segment. If a call 404s, double-check the encoding rather than assuming the list doesn't exist — `GET /api/lists?type=block` first to confirm the exact stored `address` string.

@@ -6,8 +6,9 @@
 # Auth mechanics (ground truth from a real session, 2026-08-25):
 #   PW=$(sudo -n /run/current-system/sw/bin/cat /etc/pihole/cli_pw)
 #   SID=$(curl -skS -X POST "http://127.0.0.1/api/auth" --data "{\"password\":\"${PW}\"}" | jq -r ".session.sid")
-# The SID is then reused as a `sid:` header on the actual call. Auth is cheap
-# to redo per invocation — no session caching across runs.
+# The SID is then reused as a `sid:` header on the actual call, and the session
+# is logged out again on exit (DELETE /api/auth). Auth is cheap to redo per
+# invocation — no session caching across runs.
 #
 # Usage:
 #   pihole-api.sh <METHOD> <path-with-query> [json-body]
@@ -72,11 +73,17 @@ if [ -z "$PW" ]; then
   exit 1
 fi
 
-SID=$(curl -skS -X POST "http://127.0.0.1/api/auth" --data "{\"password\":\"${PW}\"}" | jq -r ".session.sid")
+AUTH=$(curl -skS -X POST "http://127.0.0.1/api/auth" --data "{\"password\":\"${PW}\"}")
+SID=$(printf '%s' "$AUTH" | jq -r ".session.sid" 2>/dev/null)
 if [ -z "$SID" ] || [ "$SID" = "null" ]; then
-  echo "ERROR: failed to obtain a session ID from /api/auth" >&2
+  echo "ERROR: failed to obtain a session ID from /api/auth ($(printf '%s' "$AUTH" | jq -r '.error.key // "no error key"' 2>/dev/null); api_seats_exceeded means every FTL session slot is taken)" >&2
   exit 1
 fi
+# FTL has a fixed number of session slots and a session lives 30 minutes, so a
+# session that is never closed holds its slot for that long. Log out on the way
+# out, whatever the call returned: a full table fails every login, including
+# pihole-clients' at boot, with HTTP 429.
+trap 'curl -skS -X DELETE "http://127.0.0.1/api/auth" -H "sid: $SID" >/dev/null 2>&1' EXIT
 
 if [ -n "$BODY" ]; then
   curl -skS -X "$METHOD" "http://127.0.0.1${API_PATH}" -H "sid: ${SID}" -H "Content-Type: application/json" --data "$BODY"
