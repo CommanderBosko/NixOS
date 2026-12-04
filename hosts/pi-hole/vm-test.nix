@@ -164,6 +164,11 @@ pkgs.testers.runNixOSTest {
         ) == "Strict"
         machine.succeed("journalctl -u pihole-clients --no-pager | grep -q 'lists: 1 declared, 1 updated, 0 unchanged'")
 
+    with subtest("the unit opens one session and is set to retry only a not-ready FTL"):
+        machine.succeed("journalctl -u pihole-clients --no-pager | grep -qF 'login attempt(s), 1 session(s) opened'")
+        assert machine.succeed("systemctl show pihole-clients -p RestartForceExitStatus --value").strip() == "75"
+        assert machine.succeed("systemctl show pihole-clients -p Restart --value").strip() == "no"
+
     with subtest("the journal holds no client name or MAC"):
         machine.fail("journalctl -u pihole-clients --no-pager | grep -E 'Test Phone|Test Old Laptop|aa:bb:cc'")
 
