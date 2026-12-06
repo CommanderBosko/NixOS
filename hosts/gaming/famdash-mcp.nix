@@ -6,9 +6,11 @@
 # (hermes-sandbox.nix), and talks to the FamDash API on the famdash Pi.
 #
 # Registered twice from one package, as `famdash` and `famdash-dev`, each with its
-# own FAMDASH_BASE_URL and FAMDASH_AUDIT_LOG. Step 0 (the `ping` stub) points both
-# at dead loopback addresses, since the stub never connects; later steps point
-# `famdash` at the Pi and `famdash-dev` at a throwaway instance.
+# own FAMDASH_BASE_URL and FAMDASH_AUDIT_LOG. `famdash-dev` points at the throwaway
+# dev server of mcp/test (loopback, fixed dev port 3199 from mcp/HANDOFF.md).
+# `famdash` (live) stays on a dead loopback address until the D2 end-to-end check
+# on dev data has passed, so that check cannot reach the Pi even by mistake; the
+# step after it points `famdash` at the Pi and retires `famdash-dev`.
 #
 # The audit logs sit in their own directory under ~/.local/state, outside every
 # sandbox mount and every directory Hermes can write, so what Hermes did through
@@ -37,7 +39,7 @@ let
       auditLog = "${stateDir}/live-audit.jsonl";
     };
     famdash-dev = {
-      baseUrl = "http://127.0.0.1:19";
+      baseUrl = "http://127.0.0.1:3199";
       auditLog = "${stateDir}/dev-audit.jsonl";
     };
   };

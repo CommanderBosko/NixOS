@@ -77,11 +77,11 @@
     "famdash": {
       "flake": false,
       "locked": {
-        "lastModified": 1796576655,
-        "narHash": "sha256-KF3Fu8eQUCEXiJ3BJ7Ag8/Ee+J/Udd+rzvRyDjEkpWg=",
+        "lastModified": 1796598920,
+        "narHash": "sha256-qB9juc+0GEf/o72hvFBZcbcCkRUkbLrFT5O6dsKtTUc=",
         "ref": "refs/heads/main",
-        "rev": "5d1d3daa1ba879bf0ecae1e8a5125811ef5e80fc",
-        "revCount": 128,
+        "rev": "24cd0be5adefd031a0cbffff237160532a814ff3",
+        "revCount": 133,
         "type": "git",
         "url": "ssh://git@github.com/CommanderBosko/FamDash"
       },
