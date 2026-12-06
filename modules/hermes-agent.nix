@@ -131,13 +131,16 @@ in
       # and "untrusted" (an approval prompt on every call, read-only ones
       # included). Any other value is logged as unrecognized and treated as
       # "untrusted". This entry said "trusted" until 2026-12-06, so every call
-      # to the 90 tools has prompted since PR #167 and Hermes has logged a
-      # warning at each start. It now says "untrusted" so the config states what
-      # Hermes does. Whether Hermes may change the tailnet without a prompt is
-      # still the open question in project-state.md (Hermes Phase 3): ACL and DNS
-      # writes are meant to sit behind a human gate, and Hermes reads web pages,
-      # mail and media titles that an outsider can write. "full" removes the
-      # prompt from all 90 tools: change it only as a deliberate decision.
+      # to the 90 tools prompted from PR #167 until then, against the "no
+      # approval prompt per call" decision above, and Hermes logged a warning
+      # at each start. Decided 2026-12-06: "full", as that decision intended.
+      # The tools run with no prompt, ACL, DNS and device writes included, and
+      # Hermes reads web pages, mail and media titles that an outsider can
+      # write. The four credential tools stay excluded above; the tailnet
+      # policy file is the other lever, so narrow the OAuth client's scopes
+      # (tailscale-mcp-env) rather than adding prompts back if that is needed.
+      # The tier hot-applies to a running gateway (about a minute after the
+      # rebuild); "hermes gateway restart -y" makes it immediate.
       settings.mcp_servers.tailscale = {
         tools.include = null;
         tools.exclude = [
@@ -146,7 +149,7 @@ in
           "tailscale_update_key"
           "tailscale_delete_key"
         ];
-        trust = "untrusted";
+        trust = "full";
       };
 
       # No Nous Portal hosted connectors (Notion, Slack, ...): none are used,
