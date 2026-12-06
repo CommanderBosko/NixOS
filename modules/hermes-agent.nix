@@ -111,7 +111,8 @@ in
         };
       };
       # Full tailnet management for Hermes (user decision 2026-11-27): all 94
-      # tools, writes included, and no approval prompt per call. It was
+      # tools, writes included, and no approval prompt per call (that last part
+      # never took effect, see trust below). It was
       # read-only + "untrusted" (the 39 readOnlyHint tools) while the model was
       # a local 64K-context one, where the extra schemas cost ~19K tokens; the
       # model is on OpenRouter now. The blast radius is the OAuth client behind
@@ -125,6 +126,21 @@ in
       # host that already carries the old read-only filter. A running Hermes
       # keeps its MCP tool list from startup: restart it (gateway included) to
       # pick this up.
+      #
+      # trust: Hermes knows only "full" (the default: calls run with no prompt)
+      # and "untrusted" (an approval prompt on every call, read-only ones
+      # included). Any other value is logged as unrecognized and treated as
+      # "untrusted". This entry said "trusted" until 2026-12-06, so every call
+      # to the 90 tools prompted from PR #167 until then, against the "no
+      # approval prompt per call" decision above, and Hermes logged a warning
+      # at each start. Decided 2026-12-06: "full", as that decision intended.
+      # The tools run with no prompt, ACL, DNS and device writes included, and
+      # Hermes reads web pages, mail and media titles that an outsider can
+      # write. The four credential tools stay excluded above; the tailnet
+      # policy file is the other lever, so narrow the OAuth client's scopes
+      # (tailscale-mcp-env) rather than adding prompts back if that is needed.
+      # The tier hot-applies to a running gateway (about a minute after the
+      # rebuild); "hermes gateway restart -y" makes it immediate.
       settings.mcp_servers.tailscale = {
         tools.include = null;
         tools.exclude = [
@@ -133,7 +149,7 @@ in
           "tailscale_update_key"
           "tailscale_delete_key"
         ];
-        trust = "trusted";
+        trust = "full";
       };
 
       # No Nous Portal hosted connectors (Notion, Slack, ...): none are used,
