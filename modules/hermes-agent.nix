@@ -111,7 +111,8 @@ in
         };
       };
       # Full tailnet management for Hermes (user decision 2026-11-27): all 94
-      # tools, writes included, and no approval prompt per call. It was
+      # tools, writes included, and no approval prompt per call (that last part
+      # never took effect, see trust below). It was
       # read-only + "untrusted" (the 39 readOnlyHint tools) while the model was
       # a local 64K-context one, where the extra schemas cost ~19K tokens; the
       # model is on OpenRouter now. The blast radius is the OAuth client behind
@@ -125,6 +126,18 @@ in
       # host that already carries the old read-only filter. A running Hermes
       # keeps its MCP tool list from startup: restart it (gateway included) to
       # pick this up.
+      #
+      # trust: Hermes knows only "full" (the default: calls run with no prompt)
+      # and "untrusted" (an approval prompt on every call, read-only ones
+      # included). Any other value is logged as unrecognized and treated as
+      # "untrusted". This entry said "trusted" until 2026-12-06, so every call
+      # to the 90 tools has prompted since PR #167 and Hermes has logged a
+      # warning at each start. It now says "untrusted" so the config states what
+      # Hermes does. Whether Hermes may change the tailnet without a prompt is
+      # still the open question in project-state.md (Hermes Phase 3): ACL and DNS
+      # writes are meant to sit behind a human gate, and Hermes reads web pages,
+      # mail and media titles that an outsider can write. "full" removes the
+      # prompt from all 90 tools: change it only as a deliberate decision.
       settings.mcp_servers.tailscale = {
         tools.include = null;
         tools.exclude = [
@@ -133,7 +146,7 @@ in
           "tailscale_update_key"
           "tailscale_delete_key"
         ];
-        trust = "trusted";
+        trust = "untrusted";
       };
 
       # No Nous Portal hosted connectors (Notion, Slack, ...): none are used,
