@@ -4,10 +4,26 @@
 # flake input, packaged by ./famdash-package.nix, which also patches the app to
 # keep its database at $FAMDASH_DB instead of beside server.js (the store is
 # read-only). All state is one file, /var/lib/famdash/db.json.
-{ inputs, pkgs, ... }:
+{ inputs, lib, pkgs, ... }:
 
 let
-  famdash = pkgs.callPackage ./famdash-package.nix { src = inputs.famdash; };
+  # Only what the package installs, plus its lockfile: FamDash commits that touch
+  # mcp/ (the Hermes MCP server, packaged on gaming) or the docs leave this
+  # derivation, and so the Pi's closure, alone. Keep in step with the files
+  # ./famdash-package.nix reads and installs.
+  root = "${inputs.famdash}";
+  keep = [ "server.js" "package.json" "package-lock.json" "public" ];
+  src = builtins.path {
+    name = "famdash-src";
+    path = root;
+    filter =
+      path: _type:
+      let
+        rel = lib.removePrefix "${root}/" path;
+      in
+      path == root || lib.any (k: rel == k || lib.hasPrefix "${k}/" rel) keep;
+  };
+  famdash = pkgs.callPackage ./famdash-package.nix { inherit src; };
 in
 {
   # Static (not DynamicUser) so a restored db.json can be chowned to a stable name.
