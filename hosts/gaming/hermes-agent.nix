@@ -1,8 +1,8 @@
 { hostsData, pkgs, ... }:
 
 # Hermes on gaming, the only host that runs it (the other desktops reach it through
-# herdr): its skills for services only this host runs, and the sandbox and mail
-# broker around its tools. The skills merge into modules/hermes-agent.nix's
+# herdr): its skills for services only this host runs, the sandbox and mail
+# broker around its tools, and the FamDash MCP server. The skills merge into modules/hermes-agent.nix's
 # hermesHomeFiles and are rewritten on every rebuild, so Hermes can't drift them.
 let
   # The one way Hermes calls the Jellyfin, Immich, Pinchflat and Pi-hole APIs.
@@ -24,6 +24,7 @@ in
   imports = [
     ./hermes-sandbox.nix
     ./hermes-mail.nix
+    ./famdash-mcp.nix
   ];
   hermesSandbox.packages = [ homelabApi ];
 
