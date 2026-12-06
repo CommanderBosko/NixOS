@@ -36,6 +36,8 @@ Ask, in one message:
    - **All hosts** → `secrets/common.yaml`.
    - **Desktop hosts only** → `secrets/desktop.yaml`.
    - **One specific host** → `secrets/hosts/<host>.yaml`.
+   - **An existing non-host grouping** (e.g. `secrets/hermes.yaml`) → check `.sops.yaml`'s
+     existing `creation_rule`s live for the matching file; it's already covered (Step 2).
    - **A new grouping** → a new file; you'll add a `creation_rule` for it (Step 2).
 3. **New or existing?** Adding a key, or changing an existing one. Present this as a
    pick-one (new key / edit existing) via the **AskUserQuestion tool** if unclear.
@@ -51,8 +53,10 @@ If the user is generating a **password hash**, the canonical way is
 
 ## Step 2 — Make sure `.sops.yaml` covers the target file
 
-- Editing `secrets/common.yaml`, `secrets/desktop.yaml`, or an existing `secrets/hosts/<host>.yaml` → already
-  covered, skip ahead.
+- Editing `secrets/common.yaml`, `secrets/desktop.yaml`, an existing `secrets/hosts/<host>.yaml`,
+  or an existing non-host grouping such as `secrets/hermes.yaml` → already covered (check
+  `.sops.yaml`'s `creation_rule`s live if unsure which existing file a grouping maps to), skip
+  ahead.
 - Targeting a **new file** → add a `creation_rule` with a `path_regex` matching it and the
   intended recipients (always include `*admin`). If it's per-host, include that host's
   anchor. If the host has no anchor yet, derive it first:

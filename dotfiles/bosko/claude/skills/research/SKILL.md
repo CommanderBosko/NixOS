@@ -61,7 +61,8 @@ Invocation shape: `<topic>` or `<topic> <n>`.
      lists), or is it settled (historical fact, a definition, how something fundamentally works, a
      completed past event)? When genuinely unsure, default to `fast` — a stale-check that fires once
      too often is cheaper than one that silently never fires. This tag is what later lets a stale
-     read of this memory (see the global CLAUDE.md's stale-research-memory rule) decide whether to
+     read of this memory (see the global CLAUDE.md's stale-research-memory rule, and this skill's
+     own `references/stale-memory-policy.md` for the staleness policy itself) decide whether to
      suggest a refresh — get it right, and leave the one-line reason so the user can correct it by
      hand if it's wrong;
    - if Step 2 found a prior memory on the same topic, say so explicitly and state whether this run
