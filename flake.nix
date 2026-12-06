@@ -46,11 +46,15 @@
     };
 
     # FamDash — the family dashboard app run by the famdash Raspberry Pi
-    # (hosts/famdash/famdash.nix). PRIVATE repo, fetched over SSH. flake = false
-    # makes it lazy: only the famdash host references it, so gaming and the
-    # laptops never fetch it, but the lock entry must stay committed, a full
-    # `nix flake update` needs SSH access to the repo (gaming has it), and CI
-    # loads a read-only deploy key (see .github/workflows/check.yml).
+    # (hosts/famdash/famdash.nix) and, from its mcp/ directory, the FamDash MCP
+    # server for Hermes (hosts/gaming/famdash-mcp.nix). PRIVATE repo, fetched
+    # over SSH. flake = false makes it lazy: only the famdash and gaming hosts
+    # reference it, so the laptops never fetch it, but the lock entry must stay
+    # committed, a full `nix flake update` needs SSH access to the repo (gaming
+    # has it), and CI loads a read-only deploy key in both jobs (see
+    # .github/workflows/check.yml). It follows the default branch: a FamDash
+    # change reaches either consumer only after it is merged and
+    # `nix flake update famdash` is run.
     famdash = {
       url = "git+ssh://git@github.com/CommanderBosko/FamDash";
       flake = false;
