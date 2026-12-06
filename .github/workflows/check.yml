@@ -35,10 +35,12 @@ jobs:
 
       - uses: DeterminateSystems/nix-installer-action@v22
 
-      # The famdash host's flake input is a PRIVATE repo (CommanderBosko/FamDash)
-      # fetched over SSH, and the deep-eval below forces it. Load a read-only
-      # deploy key (repo secret FAMDASH_DEPLOY_KEY) so the runner can fetch it.
-      # No other host references that input, so the de-smoke job needs no key.
+      # The famdash flake input is a PRIVATE repo (CommanderBosko/FamDash)
+      # fetched over SSH, and the deep-eval below forces it: the famdash host
+      # packages the app from it and gaming packages the Hermes MCP server from
+      # its mcp/ directory. Load a read-only deploy key (repo secret
+      # FAMDASH_DEPLOY_KEY) so the runner can fetch it. The de-smoke job loads
+      # the same key, because it evaluates a gaming configuration too.
       - uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.FAMDASH_DEPLOY_KEY }}
@@ -80,6 +82,14 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: DeterminateSystems/nix-installer-action@v22
+
+      # lib.moduleSmoke below is a gaming configuration, and gaming packages the
+      # FamDash MCP server from the private famdash input
+      # (hosts/gaming/famdash-mcp.nix), so this job needs the same read-only
+      # deploy key as the eval job.
+      - uses: webfactory/ssh-agent@v0.10.0
+        with:
+          ssh-private-key: ${{ secrets.FAMDASH_DEPLOY_KEY }}
 
       - name: deep-evaluate laptop with each DE module
         run: bash .claude/lib/deep-eval.sh --set lib.deSmoke
