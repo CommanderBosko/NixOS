@@ -161,9 +161,22 @@ in
       settings.nous.guest = false;
 
       # write_file/patch may only touch these dirs; anything else (the real
-      # repo included) is hard-blocked. Shell redirects via the terminal tool
-      # are NOT covered, so approvals below still matter.
-      environment.HERMES_WRITE_SAFE_ROOT = "~/hermes-work:~/projects/hermes-tests";
+      # repo included) is hard-blocked, and no approval can unlock it. Shell
+      # redirects via the terminal tool are NOT covered by this guard: on
+      # gaming the terminal runs in the podman sandbox, and that container is
+      # the boundary there (hosts/gaming/hermes-sandbox.nix).
+      #
+      # /workspace is the sandbox's name for ~/hermes-work. The file tools take
+      # paths as the container sees them, but the guard judges each one on the
+      # HOST, where ~/hermes-work is not what /workspace points at (it is a
+      # symlink to a read-only store dir holding the sandbox's AGENTS.md). So
+      # without this entry every write under /workspace is refused, and Hermes
+      # falls back to shell redirects. The guard resolves the entry and the
+      # target the same way, so the match holds, and the write itself lands in
+      # the container's /workspace mount. Not redundant with ~/hermes-work,
+      # which the container does not have: hermes-sandbox.nix asserts this
+      # entry is present.
+      environment.HERMES_WRITE_SAFE_ROOT = "~/hermes-work:~/projects/hermes-tests:/workspace";
       # No GitHub for Hermes: an empty gh config dir means gh finds no login, so it
       # can't use bosko's keyring token (repo, workflow, delete_repo,
       # admin:public_key). GH_TOKEN can't carry a scoped replacement: Hermes
