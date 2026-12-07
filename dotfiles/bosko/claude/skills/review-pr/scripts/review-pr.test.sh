@@ -312,7 +312,11 @@ rf hello.txt 2 1; has rfwin "WINDOW: 2-2 of 3 lines"; has rfwin "NEXT_START: 3"
 rf missing/file.nix; has rfmiss "FILE_STATUS: not-found-at-head"
 rf some/dir; has rfdir "FILE_STATUS: directory"
 rf ../../etc/passwd; rc rftrav "$RC" 2; rf /etc/passwd; rc rfabs "$RC" 2
-rf --tree hosts/gaming; has tree "TREE_MATCHES: 2"; has tree "| hosts/gaming/environment.nix"
+rf --tree hosts/gaming; has tree "TREE_MATCHES: 2"; has tree "TREE_SHOWN: 2 of 2"; has tree "| hosts/gaming/environment.nix"
+jq -c '.tree += [range(0;250) | {path: ("big/f\(.).txt"), type: "blob"}]' "$FX/tree.json" >"$FX/t2" && mv "$FX/t2" "$FX/tree.json"
+rm -f "$WD/tree.json"; rf --tree big/; has treecap "TREE_MATCHES: 250"; hasp treecap "TREE_SHOWN: 200 of 250 (the list is capped"; hasp treecap "| big/f0.txt"
+n=$(grep -c '^| big/' <<<"$OUT"); if [ "$n" -eq 200 ]; then ok "tree: lists exactly 200 paths when capped"; else bad treecap "listed $n paths"; fi
+rm -f "$WD/tree.json"; rf --tree big/f24; has treeok "TREE_SHOWN: 11 of 11"
 printf 'a\0b\n' >"$FX/contents/blob.bin"; rf blob.bin; has rfbin "FILE_STATUS: binary"
 printf 'k = "%s"\n' "$TOKEN" >"$FX/contents/leak.txt"; rf leak.txt; lacks rfleak "$TOKEN"; hasp rfleak "SECRET_SUSPECT_IN_FILE: github-token"
 fx; FORK=true fetch 7; rf missing/file.nix; has rffork "FILE_STATUS: unreadable"

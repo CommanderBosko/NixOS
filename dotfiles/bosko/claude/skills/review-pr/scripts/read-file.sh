@@ -39,7 +39,13 @@ if [ "$TARGET" = "--tree" ]; then
   echo "TREE_TRUNCATED: $(jq -r 'if .truncated then "yes (the repository is too big for one listing; absence proves nothing)" else "no" end' "$WD/tree.json")"
   MTMP=$(mktemp "$WD/match.XXXXXX")
   jq -r --arg p "$PREFIX" '.tree[] | select(.type == "blob") | .path | select(startswith($p))' "$WD/tree.json" >"$MTMP"
-  echo "TREE_MATCHES: $(grep -c '' "$MTMP" || true)"
+  NMATCH=$(grep -c '' "$MTMP" || true)
+  echo "TREE_MATCHES: $NMATCH"
+  if [ "$NMATCH" -gt 200 ]; then
+    echo "TREE_SHOWN: 200 of $NMATCH (the list is capped; a path that is not shown proves nothing: use a narrower prefix)"
+  else
+    echo "TREE_SHOWN: $NMATCH of $NMATCH"
+  fi
   head -n 200 "$MTMP" | rp_name_lines
   exit 0
 fi
