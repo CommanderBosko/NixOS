@@ -7,7 +7,8 @@
 #   START defaults to the first line not shown yet, so calling it repeatedly walks the whole diff.
 #   COUNT defaults to 400 lines; a window also stops at about 24000 characters.
 # Every diff line is shown as "| text" with control and invisible characters removed, credentials
-# redacted and lines over 500 characters wrapped onto "| [cont]" rows. Only a line over 10000 characters
+# redacted and lines over 500 characters wrapped onto "| [cont]" rows (broken after a space where one is near the
+# end of the row, so words stay whole; join the rows directly, with nothing added). Only a line over 10000 characters
 # is cut, and a cut line counts as not fully read.
 # Column-0 lines (WINDOW:, NEXT_START:, END_OF_DIFF) are the script's own.
 set -uo pipefail
@@ -40,8 +41,10 @@ if [ "$START" -eq 0 ] || [ "$START" -gt "$TOTAL" ]; then
   exit 0
 fi
 
-OUTF="$WD/window.out"
-META="$WD/window.meta"
+# Scratch files are private to this call, so two scripts running at once on one work directory cannot mix their output.
+OUTF=$(mktemp "$WD/window.XXXXXX"); META=$(mktemp "$WD/meta.XXXXXX")
+[ -f "$OUTF" ] && [ -f "$META" ] || { echo "ERROR: cannot create a scratch file in the work directory"; exit 3; }
+trap 'rm -f "$OUTF" "$META"' EXIT
 rp_clean <"$WD/diff.patch" | LC_ALL=C awk -v mode=window -v isdiff=1 -v start="$START" -v count="$COUNT" \
   -v maxchars="$RP_MAXCHARS" -v maxline="$RP_MAXLINE" -v hardmax="$RP_HARDMAX" "$RP_AWK" >"$OUTF" 2>"$META"
 read -r _ LAST CUTS <"$META"

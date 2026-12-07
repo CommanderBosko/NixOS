@@ -40,7 +40,7 @@ awk -F'\t' '
       }
       print idx[k] "\t" r
     }
-  }' "$WD/read.log" "$WD/cut.log" "$WD/sections.tsv" >"$WD/section-result.tsv"
+  }' "$WD/read.log" "$WD/cut.log" "$WD/sections.tsv" >"$WD/section-result.$$" && mv "$WD/section-result.$$" "$WD/section-result.tsv"
 OKFILES=$(awk -F'\t' '$2 == "ok" { n++ } END { print n + 0 }' "$WD/section-result.tsv")
 UNREAD=$((NFILES - OKFILES))
 UNLISTED=0

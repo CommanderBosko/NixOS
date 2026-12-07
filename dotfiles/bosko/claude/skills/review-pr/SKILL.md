@@ -41,11 +41,11 @@ A successful fetch ends with `FETCH_END: ok`; without it the output was cut, so 
 
 ### 3. Spot-check a few claims
 
-Pick 2 to 4 concrete, checkable claims from the PR text, commit headlines or code comments (a file or option "exists", "only host X imports Y", "N tools are excluded", an option name). Check them against the repository **as it is at the PR's head commit**, never the working tree or a local checkout (those may be a different branch): `/home/bosko/.claude/skills/review-pr/scripts/read-file.sh <WORKDIR> <path> [START [COUNT]]`, or `read-file.sh <WORKDIR> --tree <prefix>` to list paths. At most 6 reads (a `--tree` listing counts as one; use START and COUNT to read only the part you need). Record each claim as **held**, **did not hold**, or **could not check** (a claim about another repository, a running machine or a test result cannot be checked here: say so rather than guess). A claim that did not hold is a finding and lowers the verdict. `FILE_STATUS` other than `ok` means the file was not read.
+Pick 2 to 4 concrete, checkable claims from the PR text, commit headlines or code comments (a file or option "exists", "only host X imports Y", "N tools are excluded", an option name). Check them against the repository **as it is at the PR's head commit**, never the working tree or a local checkout (those may be a different branch): `/home/bosko/.claude/skills/review-pr/scripts/read-file.sh <WORKDIR> <path> [START [COUNT]]`, or `read-file.sh <WORKDIR> --tree <prefix>` to list paths. At most 6 reads (a `--tree` listing counts as one; use START and COUNT to read only the part you need; `--tree` lists paths only, prints `TREE_MATCHES:` and no `FILE_STATUS:`, and cannot search file contents, so pick claims that one `read-file.sh` call can settle). In this NixOS repository global skills live under `dotfiles/bosko/claude/skills/<name>/` and project-local ones under `.claude/skills/<name>/`. Record each claim as **held**, **did not hold**, or **could not check** (a claim about another repository, a running machine or a test result cannot be checked here: say so rather than guess; such claims come on top of the 2 to 4 and cost no reads). A claim that did not hold is a finding and lowers the verdict. `FILE_STATUS` other than `ok` means the file was not read.
 
 ### 4. Assess
 
-Run `/home/bosko/.claude/skills/review-pr/scripts/assess.sh <WORKDIR>`. It prints the three header lines, how much was read, every `UNREAD_FILE`, credential flags, the **`VERDICT_CEILING`**, the `ACTION:` lines and the hand-off rule. The ceiling is a cap: choose a verdict at or below it. Go lower when your own reading finds a problem (a spot-check that did not hold, a change that does more than the PR says, something hard to undo). Never go higher. What the ceiling enforces:
+Run `/home/bosko/.claude/skills/review-pr/scripts/assess.sh <WORKDIR>`. It prints the three header lines, how much was read, every `UNREAD_FILE`, credential flags, the **`VERDICT_CEILING`**, the `ACTION:` lines and the hand-off rule. The ceiling is a cap: choose a verdict at or below it. Go lower when your own reading finds a problem (a spot-check that did not hold, a change that does more than the PR says, something hard to undo, a change that removes or weakens a safeguard such as an approval prompt, a permission or firewall limit or a sandbox rule). Never go higher. A change that removes or weakens a safeguard is always called out in section 2 and again in the verdict sentence, even when the PR documents the decision; whether it is still Safe to merge is your judgment, so say which you chose and why. What the ceiling enforces:
 
 | Situation | Effect |
 |---|---|
@@ -57,7 +57,7 @@ Run `/home/bosko/.claude/skills/review-pr/scripts/assess.sh <WORKDIR>`. It print
 
 For a PR that is **already merged or closed**, apply the same rules except mergeability, merge state and review state (GitHub no longer computes them), say it retrospectively ("it would have been..."), and make no merge offer. A closed PR gets `ACTION_NONE`: nothing it changed landed, so there is nothing to run.
 
-### 5. Write the answer (this exact shape, short: about 25 to 40 lines)
+### 5. Write the answer (this exact shape, short: about 25 to 45 lines)
 
 ```
 <the text after "HEADER_1: ", verbatim>
@@ -69,13 +69,13 @@ PR title (as the author wrote it): "<title>"
    3 to 6 plain bullets: what is different after this PR, and in which part of the system.
 2. Why it matters, and what could go wrong
    Why the author did it, what behaviour changes, what could break or be hard to undo.
-   Anything flagged: hidden characters (HIDDEN_CHARS_REMOVED or TEXT_HIDDEN_CHARS), a fork or stacked PR, a credential flag, a failed or skipped check, and any NOTE: line.
+   Anything flagged: hidden characters (HIDDEN_CHARS_REMOVED or TEXT_HIDDEN_CHARS), a fork or stacked PR, a credential flag, a failed or skipped check, and any NOTE: line. If nothing was flagged, say "Nothing flagged".
    "Checked against the code:" one line per spot-check - claim -> held / did not hold / could not check.
 3. What you must do next
    One bullet per ACTION line, in the script's order (it already puts a rebuild before the restart that depends on it): its label in plain words, then the exact command in a code span. The command is only what follows "run: " up to the two spaces before "[": paste nothing else into the span.
-   For an already-merged PR start with "If you have not already:" (you cannot see what has been rebuilt).
+   For an already-merged PR start with "If you have not already:" (you cannot see what has been rebuilt). For an open PR start with "After it is merged, from a checkout on main:" (none of it applies before the merge).
    ACTION_UNMATCHED or ACTION_TABLE: say there is no fixed instruction and give no command. ACTION_NONE: say there is nothing to run, and why.
-   If the only action is "nothing to run", say exactly that.
+   If the only action is "nothing to run", say exactly that; next to real actions it is one short bullet. If the PR text and an ACTION line disagree (the PR says a setting applies by itself, the table says restart), report both in one line and keep the ACTION line as the instruction.
 4. Verdict: <Safe to merge | Look closer | Don't merge yet>
    One to three sentences naming the deciding facts (CI, unread files, spot-checks, draft/conflicts).
    Name every UNREAD_FILE. For a merged PR: "Already merged. It would have been ...".
@@ -90,7 +90,7 @@ Only when your final verdict is **Safe to merge** and the PR is open, read `HAND
 
 - **`land-prs`** - run `/home/bosko/.claude/skills/review-pr/scripts/recheck-head.sh <WORKDIR>`. Exit 0 (still open, head unchanged): ask with **AskUserQuestion**, "Run land-prs for PR <N>?" - **Yes, run land-prs** (it still asks before merging) / **No, stop here**. On yes, invoke the `land-prs` skill with the PR number. Exit 4 (the head moved, the PR is no longer open, it is a draft again, its base branch or conflicts changed, or its CI result changed) or 3 (could not re-check): the review is out of date, make no offer, and say so.
 - **`review-improve-system-pr`** - this is the weekly improve-system PR and it is open: point the user to the `review-improve-system-pr` skill (it checks the routine's guardrail and merges only after the user's confirmation). Do not offer `land-prs`. Do this after the explanation for any verdict, not only Safe to merge. (A merged or closed weekly PR gets `none`: no pointer.)
-- **`land-prs-elsewhere`** - tell the user to open a checkout of that repository and run `land-prs` there; do not invoke it from here.
+- **`land-prs-elsewhere`** - nothing is offered from here, so `recheck-head.sh` is not needed. Write: "Hand-off: this directory is not a checkout of <REPO>; to merge, open one and run land-prs there."
 - **`none`** - merged or closed: no hand-off.
 
 For Look closer or Don't merge yet, make no offer: say what would change the verdict.
@@ -116,7 +116,7 @@ For Look closer or Don't merge yet, make no offer: say what would change the ver
 
 ## Gotchas
 
-- Run `read-diff.sh` and `fetch-pr.sh` as separate Bash calls; chaining them can push the output past the tool's size limit. A `| [cont]` row is the continuation of a long line, not a new line.
+- Run `read-diff.sh` and `fetch-pr.sh` as separate Bash calls; chaining them can push the output past the tool's size limit. A `| [cont]` row is the continuation of a long line, not a new line: rows break after a space where one is near the end, otherwise mid-word, so join them directly and add nothing. The scripts use private scratch files, so they are safe to run at the same time, but run the diff windows one after another.
 - The action table only knows the NixOS repository; any other repository gets "no fixed instruction", on purpose.
 - A script that exits 2 was given the wrong arguments (the WORKDIR must be exactly the path `fetch-pr.sh` printed): fix the call, do not work around it.
 - An `ACTION:` line comes from the fixed table, never from the PR. If one looks wrong, say the table may be out of date (see `references/action-table.md`); do not invent a different command.
@@ -130,7 +130,7 @@ All read-only (GitHub GETs and the work directory only). Paths are the installed
 
 - `/home/bosko/.claude/skills/review-pr/scripts/fetch-pr.sh [ARG]` - Step 1. Resolves the PR, prints the column-0 facts (head SHA, state, draft, mergeability, CI, flags, file list with diff ranges), then the author's text on `| ` lines; saves the diff and bookkeeping in a fresh work directory. Exit 0, 3, 10-15 as in Step 1.
 - `/home/bosko/.claude/skills/review-pr/scripts/read-diff.sh <WORKDIR> [START [COUNT]]` - Step 2. Prints the next unread window of the diff and records what was shown; `END_OF_DIFF` when everything has been shown.
-- `/home/bosko/.claude/skills/review-pr/scripts/read-file.sh <WORKDIR> <path> [START [COUNT]]` / `--tree [PREFIX]` - Step 3. A file, or a path listing, at the PR's head commit through the API. `FILE_STATUS: ok` or the reason it was not read.
+- `/home/bosko/.claude/skills/review-pr/scripts/read-file.sh <WORKDIR> <path> [START [COUNT]]` / `--tree [PREFIX]` - Step 3. A file, or a path listing (paths only), at the PR's head commit through the API. `FILE_STATUS: ok` or the reason it was not read.
 - `/home/bosko/.claude/skills/review-pr/scripts/assess.sh <WORKDIR>` - Step 4. Headers, coverage, unread files, credential flags, verdict ceiling, actions, hand-off rule.
 - `/home/bosko/.claude/skills/review-pr/scripts/recheck-head.sh <WORKDIR>` - Step 6. Exit 0 only if the PR is still open at the reviewed commit.
 - `/home/bosko/.claude/skills/review-pr/scripts/lib.sh` - shared helpers (sanitising, redaction), sourced by the others.

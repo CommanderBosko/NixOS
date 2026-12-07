@@ -19,22 +19,28 @@ SHA=$(rp_state_get "$WD" HEAD_SHA)
 FORK=$(rp_state_get "$WD" FORK)
 TARGET=${2:-}
 [ -n "$TARGET" ] || { echo "ERROR: give a path, or --tree [PREFIX]"; exit 2; }
-ERR="$WD/err"
+# Scratch files are private to this call, so scripts running at once on one work directory cannot mix their output.
+ERR=$(mktemp "$WD/err.XXXXXX") || { echo "ERROR: cannot create a scratch file in the work directory"; exit 3; }
+OUTF=$(mktemp "$WD/window.XXXXXX"); META=$(mktemp "$WD/meta.XXXXXX"); CTMP=""; TTMP=""; MTMP=""
+trap 'rm -f "$ERR" "$OUTF" "$META" "$CTMP" "$TTMP" "$MTMP"' EXIT
 mkdir -p "$WD/headfiles"
 
 if [ "$TARGET" = "--tree" ]; then
   PREFIX=${3:-}
   if [ ! -f "$WD/tree.json" ]; then
-    gh api "repos/$REPO/git/trees/$SHA?recursive=1" >"$WD/tree.json" 2>"$ERR" || {
+    TTMP=$(mktemp "$WD/tree.XXXXXX")
+    gh api "repos/$REPO/git/trees/$SHA?recursive=1" >"$TTMP" 2>"$ERR" || {
       echo "FILE_STATUS: unreadable"
       echo "ERROR: could not list the files at the PR head: $(rp_clean <"$ERR" | head -c 200 | tr '\n' ' ')"
       exit 3
     }
+    mv "$TTMP" "$WD/tree.json"
   fi
   echo "TREE_TRUNCATED: $(jq -r 'if .truncated then "yes (the repository is too big for one listing; absence proves nothing)" else "no" end' "$WD/tree.json")"
-  jq -r --arg p "$PREFIX" '.tree[] | select(.type == "blob") | .path | select(startswith($p))' "$WD/tree.json" >"$WD/tree.match"
-  echo "TREE_MATCHES: $(grep -c '' "$WD/tree.match" || true)"
-  head -n 200 "$WD/tree.match" | rp_name_lines
+  MTMP=$(mktemp "$WD/match.XXXXXX")
+  jq -r --arg p "$PREFIX" '.tree[] | select(.type == "blob") | .path | select(startswith($p))' "$WD/tree.json" >"$MTMP"
+  echo "TREE_MATCHES: $(grep -c '' "$MTMP" || true)"
+  head -n 200 "$MTMP" | rp_name_lines
   exit 0
 fi
 
@@ -49,9 +55,10 @@ ENC=$(jq -rn --arg p "$PATH_IN" '$p | split("/") | map(@uri) | join("/")')
 CACHE="$WD/headfiles/$(printf '%s' "$PATH_IN" | sha1sum | cut -c1-16)"
 
 if [ ! -f "$CACHE" ]; then
-  if ! gh api -H 'Accept: application/vnd.github.raw+json' "repos/$REPO/contents/$ENC?ref=$SHA" >"$CACHE.tmp" 2>"$ERR"; then
+  CTMP=$(mktemp "$CACHE.XXXXXX")
+  if ! gh api -H 'Accept: application/vnd.github.raw+json' "repos/$REPO/contents/$ENC?ref=$SHA" >"$CTMP" 2>"$ERR"; then
     msg=$(rp_clean <"$ERR" | head -c 200 | tr '\n' ' ')
-    rm -f "$CACHE.tmp"
+    rm -f "$CTMP"
     case "$msg" in
       *"HTTP 404"* | *"Not Found"*)
         if [ "$FORK" = yes ]; then
@@ -65,7 +72,7 @@ if [ ! -f "$CACHE" ]; then
       *) echo "FILE_STATUS: unreadable"; echo "ERROR: $msg"; exit 3 ;;
     esac
   fi
-  mv "$CACHE.tmp" "$CACHE"
+  mv "$CTMP" "$CACHE"
 fi
 
 if [ "$(head -c 8000 "$CACHE" | tr -d '\000' | wc -c)" != "$(head -c 8000 "$CACHE" | wc -c)" ]; then
@@ -86,8 +93,6 @@ COUNT=${4:-$RP_DEFAULT_COUNT}
 if [ "$TOTAL" -eq 0 ]; then echo "FILE_STATUS: ok"; echo "FILE_LINES: 0 (an empty file)"; echo "END_OF_FILE"; exit 0; fi
 if [ "$START" -gt "$TOTAL" ]; then echo "FILE_STATUS: ok"; echo "FILE_LINES: $TOTAL"; echo "WINDOW: nothing at line $START"; echo "END_OF_FILE"; exit 0; fi
 
-OUTF="$WD/window.out"
-META="$WD/window.meta"
 rp_clean <"$CACHE" | LC_ALL=C awk -v mode=window -v isdiff=0 -v start="$START" -v count="$COUNT" \
   -v maxchars="$RP_MAXCHARS" -v maxline="$RP_MAXLINE" -v hardmax="$RP_HARDMAX" "$RP_AWK" >"$OUTF" 2>"$META"
 read -r _ LAST CUTS <"$META"

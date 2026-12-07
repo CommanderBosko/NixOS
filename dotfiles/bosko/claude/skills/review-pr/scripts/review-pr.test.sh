@@ -163,7 +163,7 @@ fetch() { # <args...>; builds the fixture first (so knobs prefixed to the call a
 }
 readall() { # walk the whole diff; sets READ to everything printed
   local all="" i
-  for i in $(seq 1 80); do
+  for _ in $(seq 1 80); do
     OUT=$(PATH="$BIN:$PATH" "$HERE/read-diff.sh" "$WD" 2>&1); RC=$?
     all+="$OUT"$'\n'
     if grep -q '^END_OF_DIFF' <<<"$OUT" || [ "$RC" -ne 0 ]; then break; fi
@@ -239,7 +239,10 @@ echo "== 6. gh pr diff fails (too large): per-file patches are stitched together
 fx; FAIL=diff SPEC=$'modified|a.nix|2|1\nnopatch|huge.bin|50|0' CHANGED=2 full 7
 OUT=$FETCH; has fallback "DIFF_SOURCE: rest-patches"
 assess; has fallback "VERDICT_CEILING: Look closer"; has fallback "UNREAD_FILE: 2 no-diff-available"
-fx; FAIL=diff full 7; has fallbackok "VERDICT_CEILING: Safe to merge"
+fx
+# FAIL=diff is a knob for the stub gh, set only for this one call
+# shellcheck disable=SC2209
+FAIL=diff full 7; has fallbackok "VERDICT_CEILING: Safe to merge"
 
 echo "== 7. fork, stacked and weekly PRs"
 fx; FORK=true full 7; hasp fork "NOTE: fork PR"
@@ -423,7 +426,30 @@ if [ ! -d "$T/tmp/review-pr.OLDDIR" ]; then ok "housekeeping: a day-old work dir
 if [ -d "$T/tmp/review-pr.FRESH1" ] && [ -d "$T/tmp/review-pr.NOMARK" ]; then ok "housekeeping: a fresh one, and an old one without the marker, are left alone"; else bad housekeeping "removed something it should not have"; fi
 fx; LATE_HEAD=$SHA2 fetch 7; rc latemove "$RC" 3; hasp latemove "head moved while I was reading it"
 
-echo "== 22. read-only: no call that could write ever reached gh"
+echo "== 22. long lines wrap after a space; scripts running at once on one work directory do not mix output"
+WORDS=$(printf 'abcde %.0s' $(seq 1 300))
+fx; EXTRA="$WORDS" full 7; OUT=$READ
+rows=$(grep 'abcde' <<<"$READ")
+if [ -n "$rows" ] && ! grep -qvE ' $' <<<"$rows"; then ok "wrapping: every row of a long line ends after a whole word"; else bad wrapwords "a row ends mid-word"; fi
+joined=$(sed -e 's/^| \[cont\] //' -e 's/^| //' <<<"$rows" | tr -d '\n')
+if [ "$joined" = "+$WORDS" ]; then ok "wrapping: the rows join back into exactly the original line"; else bad wrapjoin "joined text differs from the original"; fi
+fx; fetch 7
+seq 1 300 | sed 's/^/line number /' >"$FX/contents/big.txt"
+for i in 1 2 3 4 5 6; do
+  ( PATH="$BIN:$PATH" "$HERE/read-file.sh" "$WD" hello.txt >"$T/ca.$i" 2>&1 ) &
+  ( PATH="$BIN:$PATH" "$HERE/read-file.sh" "$WD" big.txt 1 250 >"$T/cb.$i" 2>&1 ) &
+  ( PATH="$BIN:$PATH" "$HERE/read-diff.sh" "$WD" 1 7 >"$T/cc.$i" 2>&1 ) &
+done
+wait
+ref_a=$(PATH="$BIN:$PATH" "$HERE/read-file.sh" "$WD" hello.txt 2>&1); ref_b=$(PATH="$BIN:$PATH" "$HERE/read-file.sh" "$WD" big.txt 1 250 2>&1)
+ref_c=$(PATH="$BIN:$PATH" "$HERE/read-diff.sh" "$WD" 1 7 2>&1 | grep -v '^DIFF_PROGRESS')
+mixed=0
+for i in 1 2 3 4 5 6; do
+  [ "$(cat "$T/ca.$i")" = "$ref_a" ] && [ "$(cat "$T/cb.$i")" = "$ref_b" ] && [ "$(grep -v '^DIFF_PROGRESS' "$T/cc.$i")" = "$ref_c" ] || mixed=1
+done
+if [ "$mixed" -eq 0 ]; then ok "eighteen concurrent calls each printed exactly what a single call prints"; else bad concurrent "a concurrent call's output differs from the single-call output"; fi
+
+echo "== 23. read-only: no call that could write ever reached gh"
 bad_calls=$(grep -E -- ' (merge|comment|review|edit|close|reopen|checkout|ready|create|delete)( |$)|(^| )(-X|--method|-f|-F|--field|--raw-field|--input)( |$)' "$GH_LOG" || true)
 if [ -z "$bad_calls" ]; then ok "no write verb or write flag appears in any gh call"; else bad readonly "write-looking calls: $bad_calls"; fi
 unknown=$(awk '$1 == "api" || ($1 == "pr" && ($2 == "view" || $2 == "list" || $2 == "diff")) || ($1 == "auth" && $2 == "status") || ($1 == "repo" && ($2 == "view" || $2 == "list")) { next } { print $1 " " $2 }' "$GH_LOG" | sort -u | head -3)

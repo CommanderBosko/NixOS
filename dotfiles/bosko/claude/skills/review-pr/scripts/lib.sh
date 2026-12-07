@@ -151,6 +151,7 @@ BEGIN {
   endkey = "-----END [A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----"
   beginkey = "-----BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----"
   if (hardmax == 0) hardmax = 10000
+  if (slack == 0) slack = 100
 }
 {
   line = $0
@@ -186,10 +187,21 @@ BEGIN {
   if (NR >= start + count) exit
   if (length(out) > hardmax) { out = substr(out, 1, hardmax) " [+" (length(out) - hardmax) " chars cut]"; cut++; cutlines = cutlines NR "\n" }
   len = length(out)
-  nseg = int((len + maxline - 1) / maxline); if (nseg < 1) nseg = 1
+  nseg = int((len + (maxline - slack) - 1) / (maxline - slack)); if (nseg < 1) nseg = 1    # an upper bound
   need = len + nseg * 12
   if (chars > 0 && chars + need > maxchars) exit
-  for (sg = 0; sg < nseg; sg++) print (sg == 0 ? "| " : "| [cont] ") substr(out, sg * maxline + 1, maxline)
+  pos = 1; firstrow = 1
+  while (1) {
+    take = maxline
+    if (len - pos + 1 > maxline) {        # a long line: break after a space near the end of the row, so words stay whole
+      k = 0
+      for (q = maxline; q > maxline - slack; q--) if (substr(out, pos + q - 1, 1) == " ") { k = q; break }
+      if (k > 0) take = k
+    }
+    print (firstrow ? "| " : "| [cont] ") substr(out, pos, take)
+    pos += take; firstrow = 0
+    if (pos > len) break
+  }
   chars += need
   last = NR
   if (whole && inkey) { blk = blk NR "\n"; blkn++ }
