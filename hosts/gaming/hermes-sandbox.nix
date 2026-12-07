@@ -19,6 +19,11 @@ let
   cfg = config.hermesSandbox;
   home = config.users.users.bosko.home;
   podman = config.virtualisation.podman.package;
+  hermes = config.home-manager.users.bosko.services.hermes-agent;
+
+  # ~/hermes-work as the container sees it. Hermes's write guard has to list it
+  # too (HERMES_WRITE_SAFE_ROOT, modules/hermes-agent.nix); asserted below.
+  workspace = "/workspace";
 
   # Built from nixpkgs (no Docker Hub pull). The tag is the content hash, so a
   # rebuilt image changes the name Hermes is told to use and it starts a fresh
@@ -69,7 +74,8 @@ let
   # launched from and never finds the sandbox's instructions. So /workspace on the
   # host points here: a store directory the container cannot write (the container's
   # /workspace is the separate ~/hermes-work mount), so an injected model can't
-  # rewrite its own standing instructions.
+  # rewrite its own standing instructions. The same link is why the write guard
+  # needs its own /workspace entry rather than relying on ~/hermes-work.
   workspaceContext = pkgs.runCommand "hermes-workspace-context" { } ''
     mkdir $out
     cp ${./hermes-sandbox-AGENTS.md} $out/AGENTS.md
@@ -102,6 +108,13 @@ in
   };
 
   config = {
+    assertions = [
+      {
+        assertion = lib.elem workspace (lib.splitString ":" hermes.environment.HERMES_WRITE_SAFE_ROOT);
+        message = "hermes-sandbox: ${workspace} (the container path of ~/hermes-work) is missing from HERMES_WRITE_SAFE_ROOT (modules/hermes-agent.nix); write_file and patch would refuse every write in the sandbox, and Hermes would fall back to shell redirects, which that guard does not cover.";
+      }
+    ];
+
     # Rootless: bosko stays out of the "podman" group (root-equivalent), and has a
     # subuid range already. Container root maps to bosko on the host.
     virtualisation.podman.enable = true;
@@ -110,7 +123,7 @@ in
       # Hermes's workspace in the container. It was created by hand before.
       "d ${home}/hermes-work 0755 bosko users -"
       # Host-side /workspace, so Hermes finds hermes-sandbox-AGENTS.md (see above).
-      "L+ /workspace - - - - ${workspaceContext}"
+      "L+ ${workspace} - - - - ${workspaceContext}"
     ];
 
     home-manager.users.bosko = {
@@ -147,12 +160,12 @@ in
             "--network"
             "host"
           ];
-          docker_volumes = [ "${home}/hermes-work:/workspace" ] ++ cfg.volumes;
+          docker_volumes = [ "${home}/hermes-work:${workspace}" ] ++ cfg.volumes;
           # A clean container per session: nothing carries over between runs.
           container_persistent = false;
           # Hermes asks for a per-container disk quota; rootless podman has none.
           container_disk = 0;
-          cwd = "/workspace";
+          cwd = workspace;
         };
       };
     };
