@@ -23,7 +23,7 @@ Rows are tried in file order and every matching row is shown once with how many 
 - `.claude/` in the repo is project-local: live once the checkout has the commit.
 - `modules/hermes-agent.nix` and `hosts/gaming/hermes-agent.nix` are imported by gaming only (`gamingModules` in `flake.nix`); `flake.nix` is the source of truth for which host imports which module, so the generic `modules/` row sends the user to `/fleet-rollout` rather than naming hosts.
 - Pi hosts (pi-hole, famdash) are deployed from gaming with `deploy-pi-host`, never rebuilt on the Pi; pi-hole is the household DNS box.
-- The Hermes row's command is `hermes gateway restart -y`, the one the repo's own comment in `modules/hermes-agent.nix` names. `project-state.md` notes that `hermes gateway restart` has hung in the foreground before and that `hermes mcp list` shows the live tool list, which is why the label carries that caveat. If it is confirmed to always work (or to need a different form), change the row here.
+- The Hermes row only matters when the rebuild is applied live (`nh os switch`): after `nh os boot` and a reboot Hermes starts fresh, so the label says nothing more is needed. Its command is `hermes gateway restart -y`, the one the repo's own comment in `modules/hermes-agent.nix` names. `project-state.md` notes that `hermes gateway restart` has hung in the foreground before and that `hermes mcp list` shows the live tool list, which is why the label carries that caveat. If it is confirmed to always work (or to need a different form), change the row here.
 - `systemctl reboot` is the row for boot, graphics and kernel-level files; it is text for the user to run, never run by this skill.
 
 ## Adding a repository
