@@ -1,4 +1,4 @@
-{ config, inputs, lib, pkgs, ... }:
+{ config, hostsData, inputs, lib, pkgs, ... }:
 
 # The FamDash MCP server for Hermes (mcp/ in the private FamDash repo; design in
 # that repo's docs/mcp-server-brief.md). Gaming only, like Hermes: the server runs
@@ -6,11 +6,21 @@
 # (hermes-sandbox.nix), and talks to the FamDash API on the famdash Pi.
 #
 # Registered twice from one package, as `famdash` and `famdash-dev`, each with its
-# own FAMDASH_BASE_URL and FAMDASH_AUDIT_LOG. `famdash-dev` points at the throwaway
-# dev server of mcp/test (loopback, fixed dev port 3199 from mcp/HANDOFF.md).
-# `famdash` (live) stays on a dead loopback address until the D2 end-to-end check
-# on dev data has passed, so that check cannot reach the Pi even by mistake; the
-# step after it points `famdash` at the Pi and retires `famdash-dev`.
+# own FAMDASH_BASE_URL and FAMDASH_AUDIT_LOG.
+#
+# `famdash` (live) talks to the FamDash API on the famdash Pi at its Tailscale
+# address (the LAN address drifts with DHCP; the tailnet is the only boundary,
+# FamDash has no login of its own). It sat on a dead loopback address until the
+# end-to-end check on dev data (D2) had passed, so that check could not reach the
+# Pi even by mistake.
+#
+# `famdash-dev` was the throwaway dev server of mcp/test (loopback, fixed dev
+# port 3199 from mcp/HANDOFF.md) that D2 ran against. It is retired with
+# enabled = false rather than by deleting the block: Hermes deep-merges
+# config.yaml, so a removed entry would survive on this host, still enabled,
+# and Hermes would keep launching a server against a dead port. The registration
+# stays so a later dev run needs one line (enabled = true) and a rebuild. Its
+# audit log, the record of the D2 run, stays in the state directory.
 #
 # The audit logs sit in their own directory under ~/.local/state, outside every
 # sandbox mount and every directory Hermes can write, so what Hermes did through
@@ -35,12 +45,16 @@ let
 
   registrations = {
     famdash = {
-      baseUrl = "http://127.0.0.1:9";
+      # Port 3000 is hardcoded in the FamDash server.js and open on the Pi's
+      # tailscale0 (hosts/famdash/configuration.nix).
+      baseUrl = "http://${hostsData.hosts.famdash.tailscaleIp}:3000";
       auditLog = "${stateDir}/live-audit.jsonl";
+      enabled = true;
     };
     famdash-dev = {
       baseUrl = "http://127.0.0.1:3199";
       auditLog = "${stateDir}/dev-audit.jsonl";
+      enabled = false;
     };
   };
 
@@ -66,6 +80,7 @@ in
 
   home-manager.users.bosko.services.hermes-agent = {
     mcpServers = lib.mapAttrs (_: r: {
+      inherit (r) enabled;
       command = lib.getExe famdashMcp;
       env = {
         FAMDASH_BASE_URL = r.baseUrl;
