@@ -34,3 +34,12 @@ Mode ON). Each entry: what it is, where, and why it's safe.
   dummy for the localhost-only llama server at `127.0.0.1:8080` (the OpenAI client rejects
   an empty key); it authenticates nothing and is not a credential. Accepted 2026-10-26.
   Local llama block removed 2026-11-19; entry kept because git history still contains it.
+- **pi-hole VM test fixture password (`hosts/pi-hole/vm-test.nix:70`)** — the literal
+  `FTLCONF_webserver_api_password=fixture-password` is a throwaway password for the
+  `pihole-vm-test` NixOS VM test (`nix build .#packages.x86_64-linux.pihole-vm-test`): a
+  password makes FTL's API answer 401, so the clients unit's CLI-password login is really
+  exercised. The VM has no network (`*.fixture.org` decoy zones only) and the real pi-hole's
+  web password comes from the sops secret `pihole-web-env` (`hosts/pi-hole/configuration.nix`),
+  so it authenticates nothing real and is not a credential. `audit-sweep.sh`'s password grep
+  lists the line on every run. Flagged by the 2026-12-06 run, accepted 2026-12-07 (the PR
+  that adds this entry is the approval).
