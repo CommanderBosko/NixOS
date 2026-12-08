@@ -4,6 +4,36 @@ _Older entries are in [session-summary-archive.md](session-summary-archive.md)._
 
 ---
 
+## Session: 2026-12-07 (session 168) — FamDash MCP live for Hermes, 12-03 bump rolled out, `dix` everywhere, `/review-pr`
+
+**Focus**: A close over about ten unclosed conversations since session 167 (I only read their transcripts and memory notes): Hermes got the FamDash MCP server proven end to end on the real Pi, the 12-03 flake bump went out to the fleet, and `/review-pr` landed.
+
+### What changed (and why)
+- **FamDash MCP for Hermes (NixOS #200, #205, #207, #208; FamDash #7-#13):** 21 tools registered on gaming with trust `full` and an audit log outside every sandbox mount. D2 (dev server, fixture) and D4 (one shopping add + delete on the live Pi, after a `db.json` backup) passed first time; D3 (live read-only) failed once because the Pi's per-user task buckets are capitalized and the lib looked up lowercase (a live write would have created a ghost bucket). FamDash #12 fixed the mapping and the fixture, D3 re-ran identical to a read-only `GET`.
+- **Hermes (#202, #203, #204):** Tailscale MCP trust `full` (the old `trusted` was an invalid value and prompted every call); `/workspace` is a write-safe root, proven live, because the guard resolves paths on the host where `/workspace` is a store link.
+- **Fleet (#198, #199):** `dix` in `commonModules`; the 12-03 bump (nixpkgs `c555305`) was first reverted because natalie-laptop's pinned zen 7.2.10 kernel set rejects the new VirtualBox recipe, then fixed by extending the pinned set. Rolled out: laptop gen 226, natalie-laptop 125, famdash 7, gaming 549; pi-hole stays on gen 5.
+- **`/review-pr` (#206):** global read-only PR explainer; samples accepted, first real run on FamDash #12. Its housekeeping PRs #209, #210 and FamDash #13 merged.
+
+### Decisions
+- Live FamDash registration stayed on a dead address until D2 passed, so D2 could not touch the Pi; `famdash-dev` was retired with `enabled = false` because Hermes's config merge never removes a deleted server.
+- `/review-pr` keeps judgment on "removes a safeguard" instead of a hard Look closer: decisions the user made themselves would always read Look closer and train them to ignore the verdict.
+- Pi-hole's vm-test fixture password is baselined in public-repo-guard (the user merged #210 after a Look closer).
+
+### Issues / surprises
+- gaming's toplevel changes on every commit, even docs-only ones: `files.nix` uses `${self}`, so a "toplevel equals main" check goes stale at once (nix-diff showed only the home-manager files source differing).
+- `flake-check` passed on the 12-03 bump while `deep-eval-check` failed on natalie-laptop; the shallow check is not enough after a nixpkgs bump.
+- A fixture with lowercase keys hid the live bucket-case bug through D1 and D2.
+
+### Next session
+- The user's own checks: the hub Shopping widget no longer shows the D4 test item; laptop and natalie-laptop rebuild later (laptop also: read access to the private FamDash repo).
+- Hermes follow-ups (host-path write guard, heredoc memory, gateway supervisor), the weekly branch to delete, and the carried gaming/Pi checks are listed in `project-state.md`.
+
+**Commits**: `9fa7b91..05cea79` (22 non-merge commits, none from this close's own conversation)
+
+Secret-scan: clean (tree + 2,275 commits, all 6 `secrets/*.yaml` encrypted).
+
+---
+
 ## Session: 2026-12-03 (session 167) — `dix` on famdash, deployed; pi-hole was already deployed
 
 **Focus**: The user asked whether `dix` was on famdash yet; it was not, so it was added, landed and deployed, and a follow-up question showed pi-hole had already been deployed.
@@ -113,31 +143,6 @@ Secret-scan: clean (tree + 2,198 commits, all 5 `secrets/*.yaml` encrypted).
 **Commits**: `7f38634..5335cce` (1 commit plus its merge)
 
 Secret-scan: clean (tree + 2,194 commits, all 5 `secrets/*.yaml` encrypted).
-
----
-
-## Session: 2026-12-01 (session 163) — Vesktop screen share fixed: setuid `novpn-run` replaces `sg novpn`
-
-**Focus**: The user reported Vesktop's "Share your screen" doing nothing on gaming; find the cause, fix it, apply it and land it. A side question asked for a Lutris equivalent of `proton-ge-bin` (no change).
-
-### What changed (and why)
-- **`hosts/gaming/vesktop-direct.nix` (#178, `56fa20c`):** the portal and niri config were fine; a D-Bus monitor during a click showed `CreateSession` failing with `AccessDenied: Unable to open /proc/<pid>/root`. `sg novpn` had made `novpn` Vesktop's primary gid, and xdg-desktop-portal's `/proc/<pid>/root` check only accepts a target whose primary gids match the caller's. Replaced `sg` with `novpn-run`, a static setuid launcher (members of `novpn` only) that adds the supplementary group `vpnbypass` (gid 5280) and drops back to the caller; the mangle and ip6tables rules now match `--gid-owner 5280 --suppl-groups`.
-- **Verified live, then landed:** the user ran `nh os switch` from the PR branch (gaming gen 530), restarted Vesktop and confirmed the fix; groups show gid 100 plus 5280, `novpn-run curl` exits via the home IP and plain `curl` via Proton. `land-prs` merged after CI and deleted the branch (tree identical to the branch).
-
-### Decisions
-- Supplementary group through a setuid helper, because adding a group needs privilege and the primary gid must stay `users`; `novpn` stays as the launch gate so no re-login is needed.
-- `vpnbypass` gets no members, ever (a login group would bypass the VPN for the whole session), and the launcher falls back to plain Vesktop if `novpn-run` cannot run.
-
-### Issues / surprises
-- The old Vesktop instance stops bypassing the VPN the moment the rules change, so it had to be quit from the tray and relaunched; closing the window only minimizes it.
-- `novpn-run` is a new setuid-root binary; an independent read-only review found no exploitable defects and its fixes were applied.
-
-### Next session
-- Carried over unchanged from session 162: restart Steam and confirm GE-Proton under Settings > Compatibility; famdash coredump check; pi-hole gravity run; laptop and natalie-laptop verification; Hermes follow-ups (details in `project-state.md`).
-
-**Commits**: `fbea1d0..56fa20c` (1 commit plus its merge)
-
-Secret-scan: clean (tree + 2,190 commits, all 5 `secrets/*.yaml` encrypted).
 
 ---
 
