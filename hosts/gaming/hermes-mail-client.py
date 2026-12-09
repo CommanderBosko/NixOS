@@ -16,7 +16,7 @@ def main():
     if not args:
         sys.stderr.write(
             "himalaya (read-only): mailbox list | envelope list | envelope search QUERY... "
-            "| message read ID  (options: -m MAILBOX, -p PAGE, -s PAGE_SIZE, --json)\n")
+            "| message read ID | protected-senders  (options: -m MAILBOX, -p PAGE, -s PAGE_SIZE, --json)\n")
         return 2
     conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     conn.settimeout(90)

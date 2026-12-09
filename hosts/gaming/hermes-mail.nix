@@ -10,6 +10,13 @@
 # What this deliberately cannot do: send, reply, delete, move or flag. A prompt
 # injection in an email can read mail, but it cannot send any. Hermes drafts the
 # reply text in chat and the user sends it themselves.
+#
+# Protected senders: a sops secret (secrets/hosts/gaming.yaml, one address per
+# line, never in the public repo) lists family addresses whose mail must never be
+# deleted. The broker serves it to Hermes (`himalaya protected-senders`) and
+# enforces it in guard(), so a delete or move added to the broker later is
+# refused for those senders. To change the list: `sops-secret.sh edit` on that
+# file (see the add-secret skill), then rebuild gaming.
 let
   home = config.users.users.bosko.home;
   runDir = "${home}/.local/state/hermes-mail";
@@ -25,8 +32,15 @@ let
   client = pkgs.writers.writePython3Bin "himalaya" {
     flakeIgnore = ignore;
   } (builtins.readFile ./hermes-mail-client.py);
+  protectedSenders = config.sops.secrets."hermes-mail-protected-senders".path;
 in
 {
+  sops.secrets."hermes-mail-protected-senders" = {
+    sopsFile = ../../secrets/hosts/gaming.yaml;
+    # The broker runs as bosko; the container never sees /run/secrets.
+    owner = "bosko";
+  };
+
   hermesSandbox.packages = [ client ];
   hermesSandbox.volumes = [ "${runDir}:/run/hermes-mail" ];
 
@@ -54,7 +68,10 @@ in
         # Not the default: StandardError inherits StandardOutput, so the broker's log
         # line would land in the socket ahead of its JSON reply.
         StandardError = "journal";
-        Environment = [ "PATH=${lib.makeBinPath [ pkgs.himalaya pkgs.libsecret ]}" ];
+        Environment = [
+          "PATH=${lib.makeBinPath [ pkgs.himalaya pkgs.libsecret ]}"
+          "HERMES_MAIL_PROTECTED_SENDERS=${protectedSenders}"
+        ];
         NoNewPrivileges = true;
         PrivateTmp = true;
         RuntimeMaxSec = 90;
