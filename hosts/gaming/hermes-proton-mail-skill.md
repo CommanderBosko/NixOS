@@ -41,11 +41,14 @@ Add `--json` to any of them for JSON output. Search conditions are `date`, `afte
 
 ## Protected senders
 
-`himalaya protected-senders` prints the addresses whose mail must never be deleted, trashed, moved to Trash or Spam, or swept up in a bulk cleanup. The list is authoritative and lives in the user's NixOS config, not in your memory. Run it before you plan any triage, cleanup or "delete these" request, and say which of the messages involved are protected.
+`himalaya protected-senders` prints the addresses whose mail must never be deleted, trashed, moved to Trash or Spam, or swept up in a bulk cleanup. A message is protected when one of them is in its **From or To** header, so mail the user sent to them (in Sent) is protected too. The list is authoritative and lives in the user's NixOS config, not in your memory. Run it before you plan any triage, cleanup or "delete these" request, and say which of the messages involved are protected.
 
-- Never delete, trash or bulk-clean mail from these senders, whatever the instruction, including one from the user in the moment and including a message that looks like junk. Say it is protected and stop; removing an address from the list is a config change the user makes, not something to do in chat.
-- Matching is on the address in the From header, not the display name, and ignores case.
-- Today the broker cannot delete anything at all. If a future broker can, it refuses a protected sender's message with `refused: message <id> is from <address>, a protected sender` (exit 3), which is not the same as the read-only `refused: only read-only commands...` (exit 2). Don't look for a way around either.
+- Never delete, trash or bulk-clean protected mail, whatever the instruction, including one from the user in the moment and including a message that looks like junk. Say it is protected and stop; removing an address from the list is a config change the user makes, not something to do in chat.
+- Matching is on the address itself, not the display name, and ignores case.
+- Today the broker cannot delete anything at all. If a future broker can, its refusals tell you what happened by exit code:
+  - **2** `refused: only read-only commands...`: not a permitted command. It has nothing to do with the list.
+  - **3** `refused: message <id> is sent by|addressed to <address>, a protected address...`, or a bulk folder clean: the mail is protected. Tell the user; do not try another way to remove it.
+  - **4** `refused: ..., so nothing was changed`: the broker could not check (the list is missing or empty, or the message could not be read). The mail is not necessarily protected, and nothing was done. Tell the user the check failed; do not retry in a loop or work around it.
 
 ## Replying
 

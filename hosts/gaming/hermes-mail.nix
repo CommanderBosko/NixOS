@@ -12,10 +12,11 @@
 # reply text in chat and the user sends it themselves.
 #
 # Protected senders: a sops secret (secrets/hosts/gaming.yaml, one address per
-# line, never in the public repo) lists family addresses whose mail must never be
-# deleted. The broker serves it to Hermes (`himalaya protected-senders`) and
-# enforces it in guard(), so a delete or move added to the broker later is
-# refused for those senders. To change the list: `sops-secret.sh edit` on that
+# line, never in the public repo) lists family addresses whose mail, from or to
+# them, must never be deleted. The broker serves it to Hermes
+# (`himalaya protected-senders`) and enforces it in guard(), so a delete or move
+# added to the broker later is refused for those addresses (exit 3; exit 4 when
+# it could not check; see the broker's docstring). To change the list: `sops-secret.sh edit` on that
 # file (see the add-secret skill), then rebuild gaming.
 let
   home = config.users.users.bosko.home;

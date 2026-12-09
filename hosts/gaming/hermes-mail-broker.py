@@ -12,14 +12,22 @@ protected-senders (answered from the list below, not by himalaya). Anything
 else, including send, flag changes, --config/--account/--backend and every
 protocol-specific subcommand, is refused.
 
-Protected senders: addresses (one per line, a sops secret whose path is in
-$HERMES_MAIL_PROTECTED_SENDERS) whose mail must never be deleted, trashed or
-swept up in a bulk clean. Nothing here can delete today, but guard() runs on
-every request that gets past build() and is keyed on the himalaya command, so
-a delete or move added to COMMANDS later is checked without any more wiring.
-It fails closed: an unreadable list, or a message whose sender can't be looked
-up, refuses the request. Matching is on the address in the From header as
-delivered (case-insensitive), never on a display name.
+Protected addresses (the "senders" in the names): one per line in a sops secret
+whose path is in $HERMES_MAIL_PROTECTED_SENDERS. Mail from or to them must never
+be deleted, trashed or swept up in a bulk clean: a message is protected when a
+listed address is in its From or To header, as delivered, case-insensitive,
+never a display name. Nothing here can delete today, but guard() runs on every
+request that gets past build() and is keyed on the himalaya command, so a
+delete or move added to COMMANDS later is checked without any more wiring.
+
+Exit codes, for the agent on the other side of the socket:
+  2  not permitted: not a read-only command (nothing to do with the list)
+  3  protected: the request touches protected mail (or is a bulk clean); do not
+     delete it, tell the user
+  4  could not check: the list is missing or empty, or a message could not be
+     read to see who it involves; the request is refused and nothing changed,
+     so tell the user (the system needs attention, the mail is not necessarily
+     protected)
 """
 import email
 import email.utils
@@ -44,14 +52,16 @@ NUMBER = re.compile(r"[0-9]{1,4}")
 BY_MESSAGE = {("message", "delete"), ("message", "move")}
 BULK = {("folder", "expunge"), ("folder", "purge"), ("folder", "delete")}
 TRASH = {"trash", "spam", "junk", "deleted", "deleted items"}
+# The headers that decide whether a message is protected, and how to say so.
+HEADERS = (("From", "sent by"), ("To", "addressed to"))
 
 
 class Protected(Exception):
-    """A request would delete or trash mail from a protected sender."""
+    """A request would delete or trash mail from or to a protected address."""
 
-    def __init__(self, address, message_id):
-        super().__init__("message %s is from %s, a protected sender"
-                         % (message_id, address))
+
+class CannotCheck(Exception):
+    """A request that could delete mail could not be checked, so it is refused."""
 
 
 def page(value):
@@ -128,33 +138,36 @@ def build(args, commands=COMMANDS):
 
 
 def load_protected(path):
-    """The protected addresses, lowercased; ValueError if there is no usable list."""
+    """The protected addresses, lowercased; CannotCheck if there is no usable list."""
     try:
         with open(path, encoding="utf-8") as handle:
             lines = [line.strip().lower() for line in handle]
-    except OSError as exc:
-        raise ValueError("protected-sender list unreadable: %s" % exc.strerror)
+    except (OSError, ValueError) as exc:
+        raise CannotCheck("the protected-address list is unreadable (%s)"
+                          % (getattr(exc, "strerror", None) or "bad encoding"))
     found = frozenset(line for line in lines if line and not line.startswith("#"))
     if not found:
-        raise ValueError("protected-sender list is empty")
+        raise CannotCheck("the protected-address list is empty")
     return found
 
 
-def sender_addresses(run, mailbox_name, message_id):
-    """The addresses in a message's From header, lowercased."""
+def message_addresses(run, mailbox_name, message_id):
+    """A message's (role, address) pairs from its From and To headers, lowercased."""
     try:
         code, out, _ = run(["message", "read", message_id, "-m", mailbox_name, "--raw"])
     except (OSError, subprocess.TimeoutExpired):
         code, out = 1, ""
     if code != 0:
-        raise ValueError("cannot check who message %s is from, so it is left alone"
-                         % message_id)
-    headers = email.message_from_string(out).get_all("From", [])
-    pairs = email.utils.getaddresses([str(header) for header in headers])
-    found = {address.strip().lower() for _, address in pairs if address.strip()}
-    if not found:
-        raise ValueError("message %s has no From address, so it is left alone"
-                         % message_id)
+        raise CannotCheck("cannot read message %s to see who it involves" % message_id)
+    message = email.message_from_string(out)
+    found = []
+    for header, role in HEADERS:
+        values = [str(value) for value in message.get_all(header, [])]
+        for _, address in email.utils.getaddresses(values):
+            if address.strip():
+                found.append((role, address.strip().lower()))
+    if not any(role == HEADERS[0][1] for role, _ in found):
+        raise CannotCheck("message %s has no From address to check" % message_id)
     return found
 
 
@@ -179,8 +192,8 @@ def targets(argv):
 def guard(key, argv, run):
     """Raise unless argv, an allowed request, leaves protected senders' mail alone."""
     if key in BULK:
-        raise ValueError("bulk folder cleaning is not available while "
-                         "senders are protected")
+        raise Protected("bulk folder cleaning is not available while "
+                        "addresses are protected")
     if key not in BY_MESSAGE:
         return
     mailbox_name, positional = targets(argv)
@@ -193,9 +206,10 @@ def guard(key, argv, run):
         positional = positional[1:]
     protected = load_protected(PROTECTED_FILE)
     for message_id in positional:
-        for address in sender_addresses(run, mailbox_name, message_id):
+        for role, address in message_addresses(run, mailbox_name, message_id):
             if address in protected:
-                raise Protected(address, message_id)
+                raise Protected("message %s is %s %s, a protected address"
+                                % (message_id, role, address))
 
 
 def run_himalaya(argv):
@@ -211,15 +225,18 @@ def handle(args, run, commands=COMMANDS):
     if args == ["protected-senders"]:
         try:
             found = sorted(load_protected(PROTECTED_FILE))
-        except ValueError as exc:
-            return 1, "", str(exc) + "\n"
+        except CannotCheck as exc:
+            return 4, "", "cannot list: " + str(exc) + "\n"
         return 0, "".join(address + "\n" for address in found), ""
     try:
         argv = build(args, commands)
         guard((argv[0], argv[1]), argv, run)
     except Protected as exc:
-        return 3, "", ("refused: %s; mail from protected senders is never deleted\n"
-                       % exc)
+        return 3, "", ("refused: %s; mail from or to protected addresses is "
+                       "never deleted\n" % exc)
+    except CannotCheck as exc:
+        return 4, "", ("refused: %s, so nothing was changed. Tell the user; this "
+                       "is not necessarily protected mail\n" % exc)
     except ValueError as exc:
         return 2, "", "refused: " + str(exc) + "\n"
     print("hermes-mail: " + " ".join(argv[:2]), file=sys.stderr)
