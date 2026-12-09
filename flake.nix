@@ -139,7 +139,14 @@
       nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = { inherit hostsData inputs self system; };
-        modules = [ { networking.hostName = name; } ] ++ modules;
+        modules = [
+          {
+            networking.hostName = name;
+            # The commit this system was built from ("<commit>-dirty" for a dirty
+            # tree); published as nixos_generation_info by modules/node-exporter.nix.
+            system.configurationRevision = self.rev or self.dirtyRev or "unknown";
+          }
+        ] ++ modules;
       };
 
     # The laptop's module list, parameterised over the desktop-environment
