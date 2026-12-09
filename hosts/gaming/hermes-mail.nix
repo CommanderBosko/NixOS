@@ -3,20 +3,25 @@
 # Mail for Hermes's sandbox (hosts/gaming/hermes-sandbox.nix) without giving the
 # container a mail credential. Proton Bridge's password stays in the GNOME keyring
 # on the host; a broker on the host runs himalaya for the container, but only for
-# read-only commands (hermes-mail-broker.py), over a unix socket mounted into the
-# container. The image's "himalaya" is a small client for that socket
+# a short allowlist of commands (hermes-mail-broker.py), over a unix socket mounted
+# into the container. The image's "himalaya" is a small client for that socket
 # (hermes-mail-client.py), so the proton-mail skill reads like the real CLI.
 #
-# What this deliberately cannot do: send, reply, delete, move or flag. A prompt
-# injection in an email can read mail, but it cannot send any. Hermes drafts the
-# reply text in chat and the user sends it themselves.
+# What it can do: read mail, and move messages to Trash (`message delete`, which
+# the broker turns into a move, so nothing is ever deleted for good). What this
+# deliberately cannot do: send, reply, forward, flag, copy, download attachments,
+# change folders or empty Trash. A prompt injection in an email can read mail and
+# at worst trash some of it, recoverably and never from the protected senders; it
+# cannot send any. Hermes drafts the reply text in chat and the user sends it
+# themselves, and the proton-mail skill has it show the set and wait for the
+# user's go-ahead before it trashes anything.
 #
 # Protected senders: a sops secret (secrets/hosts/gaming.yaml, one address per
 # line, never in the public repo) lists family addresses whose mail, from or to
 # them, must never be deleted. The broker serves it to Hermes
-# (`himalaya protected-senders`) and enforces it in guard(), so a delete or move
-# added to the broker later is refused for those addresses (exit 3; exit 4 when
-# it could not check; see the broker's docstring). To change the list: `sops-secret.sh edit` on that
+# (`himalaya protected-senders`) and enforces it in guard(): a trash of any message
+# from or to them is refused, the whole batch (exit 3; exit 4 when it could not
+# check; see the broker's docstring). To change the list: `sops-secret.sh edit` on that
 # file (see the add-secret skill), then rebuild gaming.
 let
   home = config.users.users.bosko.home;
@@ -47,7 +52,7 @@ in
 
   home-manager.users.bosko.systemd.user = {
     sockets.hermes-mail = {
-      Unit.Description = "Read-only mail broker socket for Hermes's sandbox";
+      Unit.Description = "Mail broker socket for Hermes's sandbox";
       Socket = {
         ListenStream = "${runDir}/mail.sock";
         Accept = true;
@@ -61,7 +66,7 @@ in
     # One instance per connection (Accept=true). himalaya finds the Bridge
     # password through secret-tool and the session's D-Bus keyring.
     services."hermes-mail@" = {
-      Unit.Description = "Read-only mail broker for Hermes's sandbox";
+      Unit.Description = "Mail broker for Hermes's sandbox (reads, moves to Trash)";
       Service = {
         ExecStart = "${broker}/bin/hermes-mail-broker";
         StandardInput = "socket";
