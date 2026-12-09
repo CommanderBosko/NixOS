@@ -112,6 +112,8 @@
       "${self}/modules/audio.nix"
       # GRUB + zen kernel (x86 desktops); a headless host would own its own boot config
       "${self}/modules/bootloader.nix"
+      # Boot and shutdown job tree on the console
+      "${self}/modules/bootvine.nix"
       "${self}/modules/claude-mcp.nix"
       "${self}/modules/desktop-apps.nix"
       "${self}/modules/desktop-networking.nix"
