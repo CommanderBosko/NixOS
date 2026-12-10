@@ -1,7 +1,7 @@
 ---
 name: proton-mail
-description: "The user's email: Proton Mail through Proton Mail Bridge, reached with the himalaya CLI (from this sandbox you can read mail and, with the user's go-ahead, move it to Trash; the only mail you can send is data-broker letters, see Sending data-broker letters). Use for any request about the user's email. How to search, page through and clean up mail is in the himalaya-email-cleanup skill."
-version: 2.0.0
+description: "The user's email: Proton Mail through Proton Mail Bridge, reached with the himalaya CLI (from this sandbox you can read mail and, with the user's go-ahead, move it to Trash; you can also file data-broker mail into a Folders/ folder, see Filing data-broker mail; the only mail you can send is data-broker letters, see Sending data-broker letters). Use for any request about the user's email. How to search, page through and clean up mail is in the himalaya-email-cleanup skill."
+version: 2.1.0
 author: managed by the user's NixOS config (hosts/gaming/proton-mail.nix, hosts/gaming/hermes-mail.nix)
 platforms: [linux]
 metadata:
@@ -12,7 +12,7 @@ prerequisites:
   commands: [himalaya]
 ---
 
-# Proton Mail (via Bridge + himalaya: read, move to Trash, send broker letters)
+# Proton Mail (via Bridge + himalaya: read, move to Trash, file broker mail, send broker letters)
 
 The user's only mail account is Proton Mail. Gmail is no longer used. Do not set up Gmail, OAuth, gws, gmail-cli or pip packages for mail.
 
@@ -22,7 +22,7 @@ This skill holds only what the NixOS config decides: how mail is wired and what 
 
 - Your shell runs in a sandbox with no mail credential. `himalaya` here is a small client: it passes your command to a broker on the host, which holds the Bridge password and runs the real himalaya. You never need a password, a config file or `-c`/`-a`/`-b` options.
 - The account is already set up as the default. Proton Mail Bridge runs on the host.
-- **Read, trash, and broker letters.** The broker answers only the commands below. Sending anything but a data-broker letter, replying, forwarding, flagging, copying, downloading attachments, moving to any folder but Trash, deleting for good, emptying Trash and changing folders are refused, and no other himalaya subcommand works.
+- **Read, trash, file broker mail, and broker letters.** The broker answers only the commands below. Sending anything but a data-broker letter, replying, forwarding, flagging, copying, downloading attachments, moving mail to any folder but Trash (or, for data-broker mail, one of the user's own `Folders/`), deleting for good, emptying Trash and creating or changing any folder outside `Folders/` are refused, and no other himalaya subcommand works.
 
 ## Allowed commands
 
@@ -32,6 +32,8 @@ himalaya envelope list [-m MAILBOX] [-s N] [-p N]        # -s is at most 100
 himalaya envelope search [-m MAILBOX] [-s N] [-p N] QUERY
 himalaya message read ID [-m MAILBOX] [--raw]
 himalaya message delete -m MAILBOX ID...                 # moves to Trash
+himalaya mailbox create Folders/NAME                     # a new folder of the user's, data-broker mail only
+himalaya message move -m MAILBOX -t Folders/NAME ID...   # files data-broker mail, nothing else
 himalaya protected-senders                               # addresses whose mail is never deleted
 himalaya send /workspace/FDB_HOME/outbox/NAME.eml ...    # data-broker letters only, 1 to 10 per call
 himalaya send-status                                     # letters sent in the last 24 hours, the limit, the last 20 attempts
@@ -48,6 +50,22 @@ The broker turns `message delete` into a move to Trash. It never deletes for goo
 - **Delete from the folder the message lives in, never from `All Mail`.** `All Mail` is a view over the other folders and Bridge will not move mail out of it, so the broker refuses it (exit 2) before reading anything, and its ids mean nothing in other folders. List the real folder (Inbox, Archive, `Folders/...`, `Sent`) and use the ids from that listing. A label folder (`Labels/...`) works too, but ids are per folder: an id that isn't in the folder you name fails with exit 4.
 - A successful call prints `moved to Trash:` and one line per message. Show them to the user. The host journals the same lines.
 - If a call fails and says the messages "may or may not have moved", tell the user and list the mailbox again to see what happened. Don't retry in a loop.
+
+## Filing data-broker mail
+
+Data-broker correspondence (the letters you sent and the replies to them) can be filed into a folder of the user's own. Two commands, nothing else about folders:
+
+```bash
+himalaya mailbox create "Folders/Data Broker"
+himalaya message move -m Inbox -t "Folders/Data Broker" ID...      # also -m Sent for your own copies
+```
+
+- **Only when the user asks, and into the folder they name.** Don't file mail on your own as it arrives, and don't make folders they didn't ask for.
+- Names must start with `Folders/` (the user's own, like `Folders/Financial`; `himalaya mailbox list` shows them). Creating or moving into Inbox, Sent, Archive, Spam, Drafts, Trash, All Mail or `Labels/...` is refused (exit 2). Creating a folder that already exists returns the server's own answer; `mailbox list` first.
+- A move takes only messages from or to the dedicated sending address (the one broker letters go out as). If one message in the call is anything else the broker refuses the whole call (exit 2) and nothing moves: personal mail can never be filed. Mail involving a protected address is refused as well (exit 3); exit 4 means the broker could not check, so nothing moved.
+- `-m MAILBOX` is required (ids belong to one mailbox), at most 25 ids a call, and `All Mail` is refused as a source for the same reason as with trashing: list the message in the folder it lives in.
+- Nothing is deleted: the message is in the other folder of the same account, and `himalaya envelope list -m "Folders/Data Broker"` lists it. A successful move prints `moved to Folders/...:` and one line per message, and a created folder prints `created:` and its name. Show them to the user; the host journals the same lines.
+- If a call fails and says the messages "may or may not have moved" (or the folder "may or may not have been created"), tell the user and list the folders again. Don't retry in a loop.
 
 ## Protected senders
 

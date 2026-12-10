@@ -1,5 +1,5 @@
-"""Mail broker for Hermes's sandbox container: it reads mail, moves it to Trash and
-sends data-broker letters.
+"""Mail broker for Hermes's sandbox container: it reads mail, moves it to Trash,
+files data-broker mail into the user's own folders and sends data-broker letters.
 
 Runs on the host as bosko, once per connection (systemd socket activation,
 Accept=yes; see hermes-mail.nix). The container holds no mail credential: it
@@ -10,10 +10,10 @@ and nowhere else) and sends back one JSON line {"code", "out", "err"}.
 
 Allowed: mailbox list, envelope list, envelope search, message read,
 protected-senders (answered from the list below, not by himalaya), message
-delete, and two verbs of its own, send and send-status (below). Anything else,
-including message send, reply, forward, flag changes, copy, attachment
-download, folder changes, --config/--account/--backend and every
-protocol-specific subcommand, is refused.
+delete, mailbox create and message move (below), and two verbs of its own, send
+and send-status (below). Anything else, including message send, reply, forward,
+flag changes, copy, attachment download, any other folder change,
+--config/--account/--backend and every protocol-specific subcommand, is refused.
 
 send PATH... (1 to MAX_LETTERS) is the one way mail leaves this broker, and it
 is kept to the letters the fuck_data_brokers tool writes into its outbox. Each
@@ -47,6 +47,21 @@ listed and deleted in the folder it lives in. Each message is read first: the wh
 batch is refused if any message is protected, and nothing moves. What moved
 (mailbox, id, From, date, subject) goes to the journal and back in the reply.
 
+`mailbox create Folders/NAME` and `message move -m MAILBOX -t Folders/NAME ID...`
+are for filing data-broker correspondence. Both only touch the user's own folders:
+NAME must start with "Folders/" (case-sensitive, no empty, "." or ".." parts), so
+a role folder (Inbox, Sent, Trash, Spam, Drafts, Archive, All Mail) and the
+Labels/ folders can neither be created nor moved into. himalaya's shared layer
+has no mailbox create, so the broker runs `imap create NAME` for it; creating a
+folder that exists is whatever the server answers. A move takes at most MAX_FILE
+ids from one mailbox (not All Mail, which Bridge will not move out of), reads each
+message first and refuses the whole call, nothing moved, unless every message has
+the one address in $HERMES_MAIL_SEND_FROM in its From or To header, as delivered,
+case-insensitive: the letters it sent (their Sent copies) and the replies to
+them, never anyone's personal mail. The protected-address check applies as well.
+Nothing is deleted: a moved message is in the other folder, in the same account.
+The journal gets one line per folder created and per message moved.
+
 Protected addresses (the "senders" in the names): one per line in a sops secret
 whose path is in $HERMES_MAIL_PROTECTED_SENDERS. Mail from or to them must never
 be deleted, trashed or swept up in a bulk clean: a message is protected when a
@@ -57,7 +72,8 @@ any delete or move added later is checked without any more wiring.
 
 Exit codes, for the agent on the other side of the socket:
   2  not permitted: not an allowed command, or a malformed one (no -m, too many
-     ids, a Trash or All Mail mailbox); nothing to do with the list
+     ids, a Trash or All Mail mailbox, a folder outside Folders/, a message that
+     is not data-broker mail); nothing to do with the list
   3  protected: the request touches protected mail (or is a bulk clean); do not
      delete it, tell the user
   4  could not check: the list is missing or empty, or a message could not be
@@ -100,6 +116,13 @@ NUMBER = re.compile(r"[0-9]{1,4}")
 TRASHING = ("message", "delete")
 TRASH_FOLDER = "Trash"
 MAX_TRASH = 25
+# The two folder verbs: file mail into, or make, one of the user's own folders.
+# himalaya's shared layer has no mailbox create, so that one runs `imap create`.
+FILING = ("message", "move")
+CREATING = ("mailbox", "create")
+CREATED = ("imap", "create")
+FOLDERS = "Folders/"
+MAX_FILE = 25
 IN_TRASH = {"trash", "deleted", "deleted items"}
 # Proton Bridge's All Mail: listed like a folder, but nothing can be moved out of it.
 VIRTUAL = {"all mail"}
@@ -131,6 +154,14 @@ def page_size(value):
 
 def mailbox(value):
     return NAME.fullmatch(value) is not None
+
+
+def user_folder(value):
+    """True for Folders/NAME[/NAME...], the user's own folders and nothing else."""
+    if not mailbox(value) or not value.startswith(FOLDERS):
+        return False
+    return all(part and part.strip() == part and part not in (".", "..")
+               for part in value[len(FOLDERS):].split("/"))
 
 
 LISTING = {
@@ -193,18 +224,79 @@ def build_trash(rest):
     return ["message", "move", "-f", folder, "-t", TRASH_FOLDER] + ids
 
 
+def build_move(rest):
+    """The himalaya move argument list for `message move -m MAILBOX -t Folders/NAME ID...`."""
+    source = destination = None
+    ids = []
+    i = 0
+    while i < len(rest):
+        token = rest[i]
+        if token in ("-m", "--mailbox", "-t", "--to"):
+            if i + 1 >= len(rest) or not mailbox(rest[i + 1]):
+                raise ValueError("bad value for " + token)
+            if token in ("-m", "--mailbox"):
+                if source is not None:
+                    raise ValueError("mailbox given twice")
+                source = rest[i + 1]
+            else:
+                if destination is not None:
+                    raise ValueError("destination given twice")
+                destination = rest[i + 1]
+            i += 2
+        elif token.startswith("-"):
+            raise ValueError("option not allowed: " + token)
+        else:
+            if not ID.fullmatch(token):
+                raise ValueError("bad message id")
+            ids.append(token)
+            i += 1
+    if source is None:
+        raise ValueError("message move needs -m MAILBOX: ids belong to one mailbox")
+    if destination is None or not user_folder(destination):
+        raise ValueError("message move needs -t Folders/NAME: mail can only be filed "
+                         "into one of the user's own folders (message delete is the "
+                         "way to Trash; Inbox, Sent, Archive and the other role "
+                         "folders and the Labels/ folders are not available)")
+    if source.lower().rsplit("/", 1)[-1] in VIRTUAL:
+        raise ValueError("All Mail is a view over the other folders and Proton "
+                         "Bridge will not move mail out of it; list the message "
+                         "in the folder it lives in (Inbox, Archive, Sent, a "
+                         "Folders/ one) and move it from there")
+    ids = list(dict.fromkeys(ids))
+    if not 1 <= len(ids) <= MAX_FILE:
+        raise ValueError("wrong number of arguments: 1 to %d message ids per call"
+                         % MAX_FILE)
+    return ["message", "move", "-f", source, "-t", destination] + ids
+
+
+def build_create(rest):
+    """The himalaya argument list for `mailbox create Folders/NAME`."""
+    if len(rest) != 1 or not user_folder(rest[0]):
+        raise ValueError("mailbox create takes exactly one name, Folders/NAME: only "
+                         "the user's own folders can be created (no role folder, no "
+                         "Labels/, no empty, . or .. part)")
+    return list(CREATED) + [rest[0]]
+
+
+# The write commands, each with its own parser. A command table passed to build()
+# wins over these, so a test can put a raw command in front of guard().
+WRITES = {TRASHING: build_trash, FILING: build_move, CREATING: build_create}
+
+
 def build(args, commands=COMMANDS):
     """Return the himalaya argument list for an allowed request, else raise."""
     if len(args) < 2:
         raise ValueError("not a command")
     key = (args[0], args[1])
-    if key == TRASHING:
-        return build_trash(args[2:])
     if key not in commands:
-        raise ValueError("only read-only commands and message delete (to Trash) "
-                         "are available here: mailbox list, envelope list, "
-                         "envelope search, message read, message delete, "
-                         "protected-senders, send, send-status")
+        if key in WRITES:
+            return WRITES[key](args[2:])
+        raise ValueError("only read-only commands, message delete (to Trash), "
+                         "mailbox create and message move (into your own "
+                         "Folders/) are available here: mailbox list, envelope "
+                         "list, envelope search, message read, message delete, "
+                         "message move, mailbox create, protected-senders, send, "
+                         "send-status")
     spec, low, high = commands[key]
     out = list(key)
     positional = []
@@ -324,27 +416,39 @@ def targets(argv):
 def guard(key, argv, run):
     """Raise unless argv, an allowed request, leaves protected senders' mail alone.
 
-    Returns an audit line for each message a delete or move to Trash would touch.
+    Returns an audit line for each message a delete, a move to Trash or a move into
+    a Folders/ folder would touch. A move into Folders/ is also refused unless every
+    message is from or to the one address this broker sends as (data-broker mail).
     """
     if key in BULK:
         raise Protected("bulk folder cleaning is not available while "
                         "addresses are protected")
+    if key == CREATED:
+        return [argv[2]]
     if key not in BY_MESSAGE:
         return []
     mailbox_name, destination, positional = targets(argv)
-    if key == ("message", "move"):
+    filing = False
+    if key == FILING:
         if destination is None:
             raise ValueError("wrong number of arguments")
-        if destination.lower().rsplit("/", 1)[-1] not in TRASH:
+        filing = user_folder(destination)
+        if not filing and destination.lower().rsplit("/", 1)[-1] not in TRASH:
             return []
     protected = load_protected(PROTECTED_FILE)
+    sender = load_sender() if filing else None
     audit = []
     for message_id in positional:
         message = read_message(run, mailbox_name, message_id)
-        for role, address in message_addresses(message, message_id):
+        found = message_addresses(message, message_id)
+        for role, address in found:
             if address in protected:
                 raise Protected("message %s is %s %s, a protected address"
                                 % (message_id, role, address))
+        if filing and sender not in {address for _, address in found}:
+            raise ValueError("message %s is not from or to the data-broker "
+                             "address, so it is not data-broker mail and is "
+                             "not filed; nothing was moved" % message_id)
         audit.append(describe(mailbox_name, message_id, message))
     return audit
 
@@ -635,10 +739,19 @@ def run_himalaya(argv, input_text=None):
     return done.returncode, done.stdout, done.stderr
 
 
-def unsure(lines):
-    """The tail of a failed move's error: what it was meant to move."""
-    return (", so these messages may or may not have moved to Trash:\n" + lines
-            if lines else "\n")
+def unsure(lines, done):
+    """The tail of a failed write's error: what it was meant to do."""
+    if not lines:
+        return "\n"
+    if done == "created":
+        return ", so this folder may or may not have been created:\n" + lines
+    return ", so these messages may or may not have moved %s:\n" % done + lines
+
+
+def journal_tag(argv):
+    """What a checked write did, for the journal and the reply: "created" for a
+    folder, "to Trash" or "to Folders/NAME" for a move."""
+    return "created" if tuple(argv[:2]) == CREATED else "to " + str(targets(argv)[1])
 
 
 def handle(args, run, commands=COMMANDS):
@@ -674,22 +787,24 @@ def handle(args, run, commands=COMMANDS):
                        "is not necessarily protected mail\n" % exc)
     except ValueError as exc:
         return 2, "", "refused: " + str(exc) + "\n"
-    print("hermes-mail: " + " ".join(argv[:2]), file=sys.stderr)
+    shown = "mailbox create" if tuple(argv[:2]) == CREATED else " ".join(argv[:2])
+    done = journal_tag(argv) if audit else ""
+    print("hermes-mail: " + shown, file=sys.stderr)
     for line in audit:
-        print("hermes-mail: to Trash: " + line, file=sys.stderr)
+        print("hermes-mail: %s: %s" % (done, line), file=sys.stderr)
     lines = "".join(line + "\n" for line in audit)
     try:
         code, out, err = run(argv)
     except subprocess.TimeoutExpired:
-        return 124, "", "himalaya timed out" + unsure(lines)
+        return 124, "", "himalaya timed out" + unsure(lines, done)
     except OSError as exc:
         return 127, "", "cannot run himalaya: " + str(exc) + "\n"
     if audit:
-        print("hermes-mail: %s exit %d" % (" ".join(argv[:2]), code), file=sys.stderr)
+        print("hermes-mail: %s exit %d" % (shown, code), file=sys.stderr)
         if code == 0:
-            out = "moved to Trash:\n" + lines + out
+            out = ("created:\n" if done == "created" else "moved %s:\n" % done) + lines + out
         else:
-            err = unsure(lines) + err
+            err = unsure(lines, done) + err
     if len(out) > MAX_OUTPUT:
         out = out[:MAX_OUTPUT] + "\n[output cut at %d characters]\n" % MAX_OUTPUT
     return code, out, err[:MAX_OUTPUT]

@@ -43,6 +43,7 @@ class FakeMail:
         self.fail_reads = False
         self.fail_moves = False
         self.fail_sends = False
+        self.fail_creates = False
         self.sent = []
 
     def writes(self):
@@ -55,6 +56,10 @@ class FakeMail:
             if self.fail_sends:
                 return 1, "", "smtp: connection refused\n"
             self.sent.append(input_text)
+            return 0, "", ""
+        if key == ("imap", "create"):
+            if self.fail_creates:
+                return 1, "", "NO [ALREADYEXISTS] Folder already exists\n"
             return 0, "", ""
         mailbox_name, destination, positional = broker.targets(argv)
         if key == ("message", "read"):
@@ -86,6 +91,9 @@ class BrokerTest(unittest.TestCase):
         self.list_path = pathlib.Path(folder.name) / "protected"
         self.list_path.write_text("# family\n" + "\n".join(PROTECTED).upper() + "\n\n")
         setattr(broker, "PROTECTED_FILE", str(self.list_path))
+        self.from_path = pathlib.Path(folder.name) / "from"
+        self.from_path.write_text("# the dedicated address\n" + SENDER.upper() + "\n")
+        setattr(broker, "SEND_FROM_FILE", str(self.from_path))
         self.log = ""
 
     def ask(self, args, mail, commands=broker.COMMANDS):
@@ -240,12 +248,11 @@ class BrokerTest(unittest.TestCase):
     def test_everything_else_is_still_refused(self):
         mail = FakeMail({("INBOX", "1"): "deals@example.test"})
         for args in (["message", "send"], ["message", "reply", "1"], ["message", "forward", "1"],
-                     ["message", "move", "-f", "INBOX", "-t", "Trash", "1"],
-                     ["message", "move", "Trash", "1"], ["message", "copy", "Archive", "1"],
+                     ["message", "copy", "Archive", "1"],
                      ["flag", "add", "seen", "1"], ["message", "flag", "1"],
                      ["attachment", "download", "1"], ["message", "export", "1"],
                      ["folder", "expunge"], ["folder", "purge"], ["folder", "delete", "x"],
-                     ["mailbox", "create", "x"], ["mailbox", "delete", "x"],
+                     ["mailbox", "delete", "x"],
                      ["mailbox", "expunge", "INBOX"], ["mailbox", "purge", "Trash"]):
             code, _, err = self.ask(args, mail)
             self.assertEqual(code, 2, args)
@@ -351,6 +358,176 @@ class BrokerTest(unittest.TestCase):
         setattr(broker, "PROTECTED_FILE", "")
         self.assertEqual(self.ask(["protected-senders"], FakeMail({}))[0], 4)
 
+
+    def file_into(self, mail, *ids, source="INBOX", destination="Folders/Data Broker"):
+        return self.ask(["message", "move", "-m", source, "-t", destination] + list(ids), mail)
+
+    def broker_mail(self):
+        """A reply to a letter, a Sent copy of one, and mail that is neither."""
+        return FakeMail({
+            ("INBOX", "1"): ("Privacy <privacy@broker.test>", SENDER.upper(), "Re: req-0123abcd"),
+            ("Sent", "5"): (SENDER, "privacy@broker.test", "Deletion request [req-0123abcd]"),
+            ("INBOX", "2"): ("friend@example.test", "me@example.test", "Lunch?"),
+            ("INBOX", "3"): ("ann@example.test", SENDER, "Hello"),
+        })
+
+    def test_broker_mail_is_filed_and_reported(self):
+        mail = self.broker_mail()
+        code, out, _ = self.file_into(mail, "1")
+        self.assertEqual(code, 0)
+        self.assertEqual(mail.calls[-1], ["message", "move", "-f", "INBOX",
+                                          "-t", "Folders/Data Broker", "1"])
+        self.assertEqual(mail.moved, [("INBOX", "1", "Folders/Data Broker")])
+        self.assertTrue(out.startswith("moved to Folders/Data Broker:"))
+        for text in (out, self.log):
+            self.assertIn("INBOX id 1", text)
+            self.assertIn("privacy@broker.test", text)
+            self.assertIn("Re: req-0123abcd", text)
+        self.assertIn("to Folders/Data Broker: INBOX id 1", self.log)
+        self.assertIn("hermes-mail: message move exit 0", self.log)
+
+    def test_our_own_sent_copies_can_be_filed_too(self):
+        mail = self.broker_mail()
+        self.assertEqual(self.file_into(mail, "5", source="Sent")[0], 0)
+        self.assertEqual(mail.moved, [("Sent", "5", "Folders/Data Broker")])
+
+    def test_only_data_broker_mail_is_filed_and_the_whole_call_is_refused(self):
+        mail = self.broker_mail()
+        code, out, err = self.file_into(mail, "1", "2")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("message 2 is not from or to the data-broker address", err)
+        self.assertNotIn(SENDER, err)
+        self.assertUntouched(mail)
+        self.assertEqual(len(mail.messages), 4)
+        self.assertEqual(self.file_into(mail, "2")[0], 2)
+        self.assertEqual(self.file_into(mail, "2", source="Folders/Home")[0], 4)
+        self.assertUntouched(mail)
+
+    def test_the_address_is_matched_whole_and_only_in_from_or_to(self):
+        mail = FakeMail({
+            ("INBOX", "1"): ("x@example.test", "me@example.test", "plain"),
+            ("INBOX", "2"): ('"%s" <x@example.test>' % SENDER, "me@example.test", "name"),
+            ("INBOX", "3"): ("x@example.test", "xx" + SENDER, "longer address"),
+        })
+        for message_id in ("1", "2", "3"):
+            self.assertEqual(self.file_into(mail, message_id)[0], 2, message_id)
+        self.assertUntouched(mail)
+
+    def test_mail_can_only_be_filed_into_the_users_own_folders(self):
+        mail = self.broker_mail()
+        for destination in ("INBOX", "Inbox", "Sent", "Archive", "Trash", "Spam", "Drafts",
+                            "All Mail", "Starred", "Labels/Important - Gmail", "folders/x",
+                            "Folders", "Folders/", "Folders//x", "Folders/x/", "Folders/./x",
+                            "Folders/../Inbox", "Folders/x/../y", "Folders/ x", "Folders/x ",
+                            "Folders/x;y", "Folders/" + "x" * 60, "../Folders/x"):
+            self.assertEqual(self.file_into(mail, "1", destination=destination)[0], 2, destination)
+        self.assertEqual(mail.calls, [])
+
+    def test_malformed_filing_requests_are_refused(self):
+        mail = self.broker_mail()
+        base = ["message", "move"]
+        for args in (base + ["-t", "Folders/x", "1"],
+                     base + ["-m", "INBOX", "1"],
+                     base + ["-m", "INBOX", "-t", "Folders/x"],
+                     base + ["-m", "INBOX", "-t", "Folders/x", "1;rm"],
+                     base + ["-f", "INBOX", "-t", "Folders/x", "1"],
+                     base + ["-m", "INBOX", "-f", "INBOX", "-t", "Folders/x", "1"],
+                     base + ["-m", "INBOX", "-m", "Sent", "-t", "Folders/x", "1"],
+                     base + ["-m", "INBOX", "-t", "Folders/x", "-t", "Folders/y", "1"],
+                     base + ["-m", "INBOX", "-t", "Folders/x", "--copy", "1"],
+                     base + ["Trash", "1"],
+                     base + ["-m", "INBOX", "-t"],
+                     base + ["-m", "INBOX/../x y;z", "-t", "Folders/x", "1"],
+                     base + ["-m", "All Mail", "-t", "Folders/x", "1"],
+                     base + ["-m", "Labels/All Mail", "-t", "Folders/x", "1"]):
+            self.assertEqual(self.ask(args, mail)[0], 2, args)
+        self.assertEqual(mail.calls, [])
+
+    def test_filing_is_capped_and_repeats_are_dropped(self):
+        mail = FakeMail({("INBOX", str(n)): ("x@example.test", SENDER) for n in range(40)})
+        self.assertEqual(self.file_into(mail, *[str(n) for n in range(26)])[0], 2)
+        self.assertEqual(mail.calls, [])
+        self.assertEqual(self.file_into(mail, *[str(n) for n in range(25)])[0], 0)
+        self.assertEqual(len(mail.moved), 25)
+        mail = FakeMail({("INBOX", "1"): ("x@example.test", SENDER)})
+        self.assertEqual(self.file_into(mail, "1", "1", "1")[0], 0)
+        self.assertEqual(mail.moved, [("INBOX", "1", "Folders/Data Broker")])
+
+    def test_filing_never_overrides_the_protected_list(self):
+        mail = FakeMail({("INBOX", "1"): ("ann@example.test", SENDER),
+                         ("INBOX", "2"): (SENDER, "Bob <BOB@example.test>"),
+                         ("INBOX", "3"): ("Privacy <privacy@broker.test>", SENDER)})
+        for message_id in ("1", "2"):
+            code, _, err = self.file_into(mail, message_id)
+            self.assertEqual(code, 3, message_id)
+            self.assertIn("protected address", err)
+        self.assertEqual(self.file_into(mail, "3", "1")[0], 3)
+        self.assertUntouched(mail)
+        self.assertEqual(self.file_into(mail, "3")[0], 0)
+
+    def test_filing_fails_closed(self):
+        mail = self.broker_mail()
+        mail.fail_reads = True
+        self.assertEqual(self.file_into(mail, "1")[0], 4)
+        self.assertUntouched(mail)
+        mail.fail_reads = False
+        for content in ("", "# nothing\n", "a@example.test\nb@example.test\n"):
+            self.from_path.write_text(content)
+            self.assertEqual(self.file_into(mail, "1")[0], 4, content)
+        self.from_path.unlink()
+        self.assertEqual(self.file_into(mail, "1")[0], 4)
+        self.assertUntouched(mail)
+        self.from_path.write_text(SENDER + "\n")
+        setattr(broker, "PROTECTED_FILE", "")
+        self.assertEqual(self.file_into(mail, "1")[0], 4)
+        self.assertUntouched(mail)
+
+    def test_failed_filing_says_what_may_have_moved(self):
+        mail = self.broker_mail()
+        mail.fail_moves = True
+        code, out, err = self.file_into(mail, "1")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("may or may not have moved to Folders/Data Broker", err)
+        self.assertIn("Re: req-0123abcd", err)
+        self.assertIn("move failed", err)
+
+    def test_a_folder_is_created_under_folders_only(self):
+        mail = FakeMail({})
+        code, out, _ = self.ask(["mailbox", "create", "Folders/Data Broker"], mail)
+        self.assertEqual(code, 0)
+        self.assertEqual(mail.calls, [["imap", "create", "Folders/Data Broker"]])
+        self.assertTrue(out.startswith("created:\nFolders/Data Broker\n"))
+        self.assertIn("hermes-mail: mailbox create", self.log)
+        self.assertIn("created: Folders/Data Broker", self.log)
+        self.assertEqual(self.ask(["mailbox", "create", "Folders/Financial/Receipts"], mail)[0], 0)
+
+    def test_no_other_folder_can_be_created(self):
+        mail = FakeMail({})
+        for args in (["x"], ["Inbox"], ["INBOX"], ["Sent"], ["Archive"], ["Trash"], ["Spam"],
+                     ["Drafts"], ["All Mail"], ["Starred"], ["Labels/x"], ["folders/x"],
+                     ["Folders"], ["Folders/"], ["Folders//x"], ["Folders/x/"], ["Folders/."],
+                     ["Folders/.."], ["Folders/../Inbox"], ["Folders/ x"], ["Folders/x "],
+                     ["Folders/x;y"], ["Folders/" + "x" * 60], [], ["Folders/a", "Folders/b"],
+                     ["--json", "Folders/a"], ["Folders/a", "--json"], ["-f", "Folders/a"]):
+            self.assertEqual(self.ask(["mailbox", "create"] + args, mail)[0], 2, args)
+        self.assertEqual(mail.calls, [])
+
+    def test_a_failed_create_says_it_may_not_exist(self):
+        mail = FakeMail({})
+        mail.fail_creates = True
+        code, out, err = self.ask(["mailbox", "create", "Folders/Data Broker"], mail)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("may or may not have been created", err)
+        self.assertIn("ALREADYEXISTS", err)
+
+    def test_himalayas_own_imap_and_folder_commands_stay_unreachable(self):
+        mail = self.broker_mail()
+        for args in (["imap", "create", "Folders/x"], ["imap", "delete", "Folders/x"],
+                     ["imap", "rename", "Folders/x", "Inbox"], ["imap", "move", "1"],
+                     ["imap", "raw", "A1 DELETE x"], ["mailbox", "delete", "Folders/x"],
+                     ["mailbox", "rename", "Folders/x", "y"]):
+            self.assertEqual(self.ask(args, mail)[0], 2, args)
+        self.assertEqual(mail.calls, [])
 
 
 OUTBOX = "/workspace/FDB_HOME/outbox"
