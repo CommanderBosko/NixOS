@@ -1,6 +1,6 @@
 ---
 name: proton-mail
-description: "The user's email: Proton Mail through Proton Mail Bridge, reached with the himalaya CLI (from this sandbox you can read mail and, with the user's go-ahead, move it to Trash; you can also file data-broker mail into a Folders/ folder, see Filing data-broker mail; the only mail you can send is data-broker letters, see Sending data-broker letters). Use for any request about the user's email. How to search, page through and clean up mail is in the himalaya-email-cleanup skill."
+description: "The user's email: Proton Mail through Proton Mail Bridge, reached with the himalaya CLI (from this sandbox you can read mail and, with the user's go-ahead, move it to Trash; you handle data-broker mail yourself: send the letters and file the replies, see Sending data-broker letters and Filing data-broker mail; that is the only mail you can send). Use for any request about the user's email. How to search, page through and clean up mail is in the himalaya-email-cleanup skill."
 version: 2.1.0
 author: managed by the user's NixOS config (hosts/gaming/proton-mail.nix, hosts/gaming/hermes-mail.nix)
 platforms: [linux]
@@ -60,7 +60,8 @@ himalaya mailbox create "Folders/Data Broker"
 himalaya message move -m Inbox -t "Folders/Data Broker" ID...      # also -m Sent for your own copies
 ```
 
-- **Only when the user asks, and into the folder they name.** Don't file mail on your own as it arrives, and don't make folders they didn't ask for.
+- **Do it yourself, no need to ask.** When you handle data-broker mail, file it: replies and your own Sent copies go into `Folders/Data Broker`, which you make first if `mailbox list` doesn't show it. Any other folder or name only when the user asks.
+- **At most 2 folders a day** (rolling 24 hours, every attempt counts, made or not). Over it the call is refused (exit 5) and nothing is made: tell the user, don't retry in a loop.
 - Names must start with `Folders/` (the user's own, like `Folders/Financial`; `himalaya mailbox list` shows them). Creating or moving into Inbox, Sent, Archive, Spam, Drafts, Trash, All Mail or `Labels/...` is refused (exit 2). Creating a folder that already exists returns the server's own answer; `mailbox list` first.
 - A move takes only messages from or to the dedicated sending address (the one broker letters go out as). If one message in the call is anything else the broker refuses the whole call (exit 2) and nothing moves: personal mail can never be filed. Mail involving a protected address is refused as well (exit 3); exit 4 means the broker could not check, so nothing moved.
 - `-m MAILBOX` is required (ids belong to one mailbox), at most 25 ids a call, and `All Mail` is refused as a source for the same reason as with trashing: list the message in the folder it lives in.
@@ -79,7 +80,7 @@ The broker enforces the list itself: if any message in a trash call is protected
 
 ## Sending data-broker letters
 
-The user approved one use of sending: the deletion demands, chases and replies to broker correspondence that the `fuck_data_brokers` tool writes as `.eml` files into its outbox, sent as the dedicated address in the letter's From line. Nothing else, to no one else; personal mail stays out of bounds.
+The user has given you a standing permission for one use of sending: the deletion demands, chases and replies to broker correspondence that the `fuck_data_brokers` tool writes as `.eml` files into its outbox, sent as the dedicated address in the letter's From line. **Send them yourself, without asking first**, a letter or a batch at a time within the caps below, and tell the user afterwards what went out. The tool's own advice to ask before sending doesn't apply to letters that go through this broker; its other rules do (never invent the user's details, never send an ID, never click a link). If a broker asks for something the tool has no answer for, don't improvise: tell the user. Nothing else is sent, to no one else; personal mail stays out of bounds.
 
 ```bash
 himalaya send-status                                           # check the room left first
