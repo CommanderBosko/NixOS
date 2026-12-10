@@ -18,7 +18,10 @@ for good: it is rewritten to `himalaya message move -f MAILBOX -t Trash ID...`,
 so every message stays recoverable in Trash (himalaya's own `message delete`
 removes for good once a message is already there, so it is never run). -m is
 required (ids belong to one mailbox), at most MAX_TRASH ids go in one call, and a
-mailbox that is Trash itself is refused. Each message is read first: the whole
+mailbox that is Trash itself is refused. So is All Mail: it is a view over the
+other folders, Proton Bridge answers a move out of it with "operation not
+allowed", and its ids are not valid anywhere else, so the message has to be
+listed and deleted in the folder it lives in. Each message is read first: the whole
 batch is refused if any message is protected, and nothing moves. What moved
 (mailbox, id, From, date, subject) goes to the journal and back in the reply.
 
@@ -32,7 +35,7 @@ any delete or move added later is checked without any more wiring.
 
 Exit codes, for the agent on the other side of the socket:
   2  not permitted: not an allowed command, or a malformed one (no -m, too many
-     ids, a Trash mailbox); nothing to do with the list
+     ids, a Trash or All Mail mailbox); nothing to do with the list
   3  protected: the request touches protected mail (or is a bulk clean); do not
      delete it, tell the user
   4  could not check: the list is missing or empty, or a message could not be
@@ -56,7 +59,9 @@ TIMEOUT = 60
 
 PROTECTED_FILE = os.environ.get("HERMES_MAIL_PROTECTED_SENDERS", "")
 
-NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _./-]{0,63}")
+# "@" is there because Proton Bridge lists a label named after an address; the
+# first character stays a letter or digit so a name is never read as an option.
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _./@-]{0,63}")
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}")
 NUMBER = re.compile(r"[0-9]{1,4}")
 
@@ -68,6 +73,8 @@ TRASHING = ("message", "delete")
 TRASH_FOLDER = "Trash"
 MAX_TRASH = 25
 IN_TRASH = {"trash", "deleted", "deleted items"}
+# Proton Bridge's All Mail: listed like a folder, but nothing can be moved out of it.
+VIRTUAL = {"all mail"}
 
 # himalaya commands that remove mail. None is in COMMANDS today; guard() is what
 # makes adding one safe. A move only counts when it lands in one of TRASH.
@@ -146,6 +153,11 @@ def build_trash(rest):
     if folder.lower().rsplit("/", 1)[-1] in IN_TRASH:
         raise ValueError("those messages are already in Trash; nothing here "
                          "deletes mail for good")
+    if folder.lower().rsplit("/", 1)[-1] in VIRTUAL:
+        raise ValueError("All Mail is a view over the other folders and Proton "
+                         "Bridge will not move mail out of it; list the message "
+                         "in the folder it lives in (Inbox, Archive, a Folders/ "
+                         "one) and delete it there")
     ids = list(dict.fromkeys(ids))
     if not 1 <= len(ids) <= MAX_TRASH:
         raise ValueError("wrong number of arguments: 1 to %d message ids per call"
@@ -216,7 +228,9 @@ def read_message(run, mailbox_name, message_id):
     except (OSError, subprocess.TimeoutExpired):
         code, out = 1, ""
     if code != 0:
-        raise CannotCheck("cannot read message %s to see who it involves" % message_id)
+        raise CannotCheck("cannot read message %s in %s to see who it involves "
+                          "(is that id in that mailbox? ids belong to the mailbox "
+                          "they were listed in)" % (message_id, clean(mailbox_name, 64)))
     return email.message_from_string(out)
 
 

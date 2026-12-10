@@ -185,6 +185,37 @@ class BrokerTest(unittest.TestCase):
             self.assertIn("already in Trash", err)
         self.assertEqual(mail.calls, [])
 
+    def test_all_mail_is_refused_before_anything_is_read(self):
+        mail = FakeMail({("All Mail", "1"): "deals@example.test"})
+        for name in ("All Mail", "all mail", "Folders/All Mail"):
+            code, _, err = self.delete(mail, "1", folder=name)
+            self.assertEqual(code, 2, name)
+            self.assertIn("All Mail", err)
+            self.assertIn("folder it lives in", err)
+        self.assertEqual(mail.calls, [])
+
+    def test_a_mailbox_named_after_an_address_is_usable(self):
+        name = "Labels/user@example.test"
+        mail = FakeMail({(name, "3"): "deals@example.test", (name, "4"): "ann@example.test"})
+        code = self.ask(["envelope", "list", "-m", name], mail)[0]
+        self.assertEqual(code, 0)
+        self.assertEqual(mail.calls[-1], ["envelope", "list", "-m", name])
+        self.assertEqual(self.delete(mail, "3", folder=name)[0], 0)
+        self.assertEqual(mail.moved, [(name, "3", "Trash")])
+        self.assertEqual(self.delete(mail, "4", folder=name)[0], 3)
+        for bad in ("@user", "-user@example.test", "user@example.test;x"):
+            self.assertEqual(self.ask(["envelope", "list", "-m", bad], mail)[0], 2, bad)
+
+    def test_label_folders_are_checked_like_any_other_folder(self):
+        folder = "Labels/Important - Gmail"
+        mail = FakeMail({(folder, "5"): "ann@example.test", (folder, "6"): "deals@example.test"})
+        code, _, err = self.delete(mail, "6", "5", folder=folder)
+        self.assertEqual(code, 3)
+        self.assertIn("ann@example.test", err)
+        self.assertUntouched(mail)
+        self.assertEqual(self.delete(mail, "6", folder=folder)[0], 0)
+        self.assertEqual(mail.moved, [(folder, "6", "Trash")])
+
     def test_malformed_delete_requests_are_refused(self):
         mail = FakeMail({("INBOX", "1"): "deals@example.test"})
         for args in (["message", "delete", "-m", "INBOX", "1;rm"],
@@ -235,6 +266,16 @@ class BrokerTest(unittest.TestCase):
         mail = FakeMail({("INBOX", "1"): "deals@example.test"})
         mail.fail_reads = True
         self.assertEqual(self.delete(mail, "1")[0], 4)
+        self.assertUntouched(mail)
+        self.assertEqual(len(mail.messages), 1)
+
+    def test_unreadable_message_error_names_the_mailbox_and_id(self):
+        folder = "Labels/Important - Gmail"
+        mail = FakeMail({(folder, "5"): "deals@example.test"})
+        code, _, err = self.delete(mail, "59", folder=folder)
+        self.assertEqual(code, 4)
+        self.assertIn("message 59 in " + folder, err)
+        self.assertIn("nothing was changed", err)
         self.assertUntouched(mail)
         self.assertEqual(len(mail.messages), 1)
 
