@@ -10,6 +10,8 @@ Addresses here are fixtures, not real ones.
 import contextlib
 import importlib.util
 import io
+import json
+import os
 import pathlib
 import sys
 import tempfile
@@ -40,13 +42,20 @@ class FakeMail:
         self.calls = []
         self.fail_reads = False
         self.fail_moves = False
+        self.fail_sends = False
+        self.sent = []
 
     def writes(self):
         return [call for call in self.calls if call[:2] != ["message", "read"]]
 
-    def __call__(self, argv):
+    def __call__(self, argv, input_text=None):
         self.calls.append(list(argv))
         key = (argv[0], argv[1])
+        if key == ("message", "send"):
+            if self.fail_sends:
+                return 1, "", "smtp: connection refused\n"
+            self.sent.append(input_text)
+            return 0, "", ""
         mailbox_name, destination, positional = broker.targets(argv)
         if key == ("message", "read"):
             if self.fail_reads or (mailbox_name, positional[0]) not in self.messages:
@@ -281,7 +290,7 @@ class BrokerTest(unittest.TestCase):
 
     def test_message_without_from_fails_closed(self):
         class NoFrom(FakeMail):
-            def __call__(self, argv):
+            def __call__(self, argv, _text=None):
                 self.calls.append(list(argv))
                 return 0, "To: deals@example.test\nSubject: hi\n\nbody\n", ""
 
@@ -341,6 +350,328 @@ class BrokerTest(unittest.TestCase):
         self.assertEqual(out.split(), sorted(PROTECTED))
         setattr(broker, "PROTECTED_FILE", "")
         self.assertEqual(self.ask(["protected-senders"], FakeMail({}))[0], 4)
+
+
+
+OUTBOX = "/workspace/FDB_HOME/outbox"
+SENDER = "broker-removal@proton.test"
+LETTER = ("From: %s\nTo: %s\nSubject: Deletion request [%s]\n"
+          "Date: Tue, 09 Dec 2026 10:00:00 +0000\n\nPlease delete my data.\n")
+
+
+class SendTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = pathlib.Path(folder.name)
+        self.work = self.root / "work"
+        self.outbox = self.work / "FDB_HOME" / "outbox"
+        self.outbox.mkdir(parents=True)
+        data = self.work / "tool" / "data"
+        data.mkdir(parents=True)
+        (data / "brokers.json").write_text(json.dumps({"brokers": {
+            "a": {"email": "privacy@broker.test"}, "b": {"email": "Optout@Other.test"},
+            "c": {"email": ""}}, "other": 1}))
+        (data / "more_brokers.json").write_text(json.dumps({"brokers": [
+            {"name": "x", "email": "more@broker.test"}, {"name": "y"}], "dead": {}}))
+        (self.root / "from").write_text("# the dedicated address\n" + SENDER.upper() + "\n")
+        self.state = self.root / "state"
+        self.now = 1_800_000_000
+        self.log = ""
+        for name, value in (("WORKSPACE", str(self.work)), ("OUTBOX", str(self.outbox)),
+                            ("CONTAINER_OUTBOX", OUTBOX), ("BROKER_DATA", str(data)),
+                            ("SEND_FROM_FILE", str(self.root / "from")),
+                            ("SEND_STATE", str(self.state)), ("STEADY_CAP", 25),
+                            ("clock", lambda: self.now)):
+            setattr(broker, name, value)
+
+    def letter(self, name="req-0123abcd-request.eml", to="privacy@broker.test",
+               sender=SENDER, ref="req-0123abcd", text=None):
+        (self.outbox / name).write_text(text if text is not None else LETTER % (sender, to, ref))
+        return OUTBOX + "/" + name
+
+    def letters(self, count, start=0):
+        return [self.letter("req-%08x-request.eml" % (start + n), ref="req-%08x" % (start + n))
+                for n in range(count)]
+
+    def ask(self, args, mail):
+        with contextlib.redirect_stderr(io.StringIO()) as log:
+            result = broker.handle(args, mail)
+        self.log = log.getvalue()
+        return result
+
+    def send(self, mail, *paths):
+        return self.ask(["send"] + list(paths), mail)
+
+    def ledger(self):
+        path = self.state / "ledger.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def assertRefused(self, paths, code=2, fragment=None):
+        mail = FakeMail({})
+        got, _, err = self.send(mail, *paths)
+        self.assertEqual(got, code, err)
+        if fragment:
+            self.assertIn(fragment, err)
+        self.assertEqual(mail.sent, [])
+        self.assertEqual(mail.calls, [])
+        self.assertEqual(self.ledger(), [])
+
+    def test_a_good_letter_is_sent_exactly_as_read(self):
+        path = self.letter()
+        mail = FakeMail({})
+        code, out, err = self.send(mail, path)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(mail.calls, [["message", "send", "--no-save"]])
+        self.assertEqual(mail.sent, [(self.outbox / "req-0123abcd-request.eml").read_text()])
+        self.assertIn("sent: req-0123abcd-request.eml | to: privacy@broker.test | ref: req-0123abcd", out)
+        self.assertIn("1 of 10 letters used", out)
+        self.assertIn("send sent: req-0123abcd-request.eml", self.log)
+        self.assertEqual([entry["what"] for entry in self.ledger()], ["attempt", "sent"])
+
+    def test_recipient_lists_are_read_from_both_files_case_insensitively(self):
+        paths = [self.letter("a.eml", to="Privacy@Broker.test", ref="req-00000001"),
+                 self.letter("b.eml", to="optout@other.test", ref="req-00000002"),
+                 self.letter("c.eml", to="more@broker.test", ref="req-00000003")]
+        mail = FakeMail({})
+        self.assertEqual(self.send(mail, *paths)[0], 0)
+        self.assertEqual(len(mail.sent), 3)
+
+    def test_recipient_not_in_the_list_is_refused(self):
+        self.assertRefused([self.letter(to="victim@elsewhere.test")], fragment="not in the data-broker list")
+
+    def test_only_the_dedicated_sender_may_send(self):
+        self.assertRefused([self.letter(sender="primary@proton.test")], fragment="not from the address")
+
+    def test_names_brackets_and_extra_addresses_are_refused(self):
+        for to in ("Privacy <privacy@broker.test>", "<privacy@broker.test>",
+                   "privacy@broker.test, evil@elsewhere.test", '"x@y.test" privacy@broker.test'):
+            self.assertRefused([self.letter(to=to)], fragment="one plain address")
+        self.assertRefused([self.letter(sender="Dedicated <%s>" % SENDER)], fragment="one plain address")
+
+    def test_extra_addressing_headers_are_refused(self):
+        for header in ("Cc: evil@elsewhere.test", "Bcc: evil@elsewhere.test",
+                       "Reply-To: evil@elsewhere.test", "Sender: evil@elsewhere.test",
+                       "Resent-To: evil@elsewhere.test", "To: privacy@broker.test"):
+            text = LETTER % (SENDER, "privacy@broker.test", "req-0123abcd")
+            self.assertRefused([self.letter(text=header + "\n" + text)])
+
+    def test_a_reference_is_required_but_may_be_in_the_body(self):
+        self.assertRefused([self.letter(ref="no reference")], fragment="req- reference")
+        body = "From: %s\nTo: privacy@broker.test\nSubject: Deletion request\n\nref req-89abcdef\n"
+        mail = FakeMail({})
+        self.assertEqual(self.send(mail, self.letter(text=body % SENDER))[0], 0)
+
+    def test_attachments_and_non_text_are_refused(self):
+        multipart = ("From: %s\nTo: privacy@broker.test\nSubject: x [req-0123abcd]\n"
+                     "MIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=b\n\n"
+                     "--b\nContent-Type: text/plain\n\nhi\n--b\nContent-Type: application/pdf\n"
+                     "Content-Disposition: attachment; filename=x.pdf\n\nJVBER\n--b--\n") % SENDER
+        self.assertRefused([self.letter(text=multipart)], fragment="attachment")
+        disposition = LETTER % (SENDER, "privacy@broker.test", "req-0123abcd")
+        self.assertRefused([self.letter(text="Content-Disposition: attachment\n" + disposition)])
+        binary = ("From: %s\nTo: privacy@broker.test\nSubject: [req-0123abcd]\n"
+                  "Content-Type: application/pdf\n\nx\n") % SENDER
+        self.assertRefused([self.letter(text=binary)], fragment="not plain text")
+
+    def test_only_outbox_files_are_accepted(self):
+        self.letter()
+        for path in ("/workspace/FDB_HOME/state.json", "/workspace/FDB_HOME/outbox/sub/x.eml",
+                     "/workspace/FDB_HOME/outbox/../state.eml", "/etc/passwd",
+                     "req-0123abcd-request.eml", "/workspace/FDB_HOME/outbox/",
+                     "/workspace/FDB_HOME/outbox/x.txt", "/workspace/FDB_HOME/outbox/.eml",
+                     "/workspace/FDB_HOME/outbox/x.eml\n", "/workspace/FDB_HOME/outboxx/x.eml"):
+            self.assertRefused([path], fragment="send takes files named")
+
+    def test_a_missing_file_is_refused(self):
+        self.assertRefused([OUTBOX + "/nope.eml"], fragment="cannot read nope.eml")
+
+    def test_links_are_not_followed(self):
+        self.letter("real.eml")
+        (self.outbox / "link.eml").symlink_to(self.outbox / "real.eml")
+        self.assertRefused([OUTBOX + "/link.eml"], fragment="cannot read link.eml")
+        elsewhere = self.root / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "x.eml").write_text(LETTER % (SENDER, "privacy@broker.test", "req-0123abcd"))
+        escape = self.work / "FDB_HOME" / "outbox2"
+        escape.symlink_to(elsewhere)
+        setattr(broker, "OUTBOX", str(escape))
+        self.assertRefused([OUTBOX + "/x.eml"], code=4, fragment="outbox is not inside the workspace")
+
+    def test_fifos_and_oversize_letters_are_refused(self):
+        os.mkfifo(self.outbox / "pipe.eml")
+        self.assertRefused([OUTBOX + "/pipe.eml"], fragment="not a regular file")
+        text = LETTER % (SENDER, "privacy@broker.test", "req-0123abcd") + "x" * broker.MAX_LETTER
+        self.assertRefused([self.letter(text=text)], fragment="larger than")
+        (self.outbox / "bad.eml").write_bytes(b"From: \xff\xfe\n\nx\n")
+        self.assertRefused([OUTBOX + "/bad.eml"], fragment="UTF-8")
+
+    def test_one_bad_letter_stops_the_whole_call(self):
+        good = self.letter("good.eml")
+        bad = self.letter("bad.eml", to="victim@elsewhere.test")
+        self.assertRefused([good, bad])
+
+    def test_batch_size(self):
+        self.assertRefused([], fragment="1 to 10")
+        paths = self.letters(broker.MAX_LETTERS + 1)
+        self.assertRefused(paths, fragment="1 to 10")
+
+    def test_the_same_message_is_not_sent_twice(self):
+        path = self.letter()
+        mail = FakeMail({})
+        self.assertEqual(self.send(mail, path)[0], 0)
+        code, _, err = self.send(mail, path)
+        self.assertEqual(code, 2)
+        self.assertIn("already sent", err)
+        self.assertEqual(len(mail.sent), 1)
+        twin = self.letter("twin.eml")
+        self.assertEqual(self.send(mail, twin)[0], 2)
+        self.assertEqual(len(mail.sent), 1)
+        one = self.letter("one.eml", ref="req-0000000a")
+        two = self.letter("two.eml", ref="req-0000000a")
+        self.assertEqual(self.send(FakeMail({}), one, two)[0], 2)
+
+    def test_the_first_week_allows_ten_a_day(self):
+        mail = FakeMail({})
+        paths = self.letters(11)
+        self.assertEqual(self.send(mail, *paths[:10])[0], 0)
+        code, _, err = self.send(mail, paths[10])
+        self.assertEqual(code, 5)
+        self.assertIn("10 of 10", err)
+        self.assertEqual(len(mail.sent), 10)
+        self.now += broker.DAY + 1
+        self.assertEqual(self.send(mail, paths[10])[0], 0)
+        self.assertEqual(len(mail.sent), 11)
+
+    def test_over_the_cap_sends_none_of_the_batch(self):
+        mail = FakeMail({})
+        paths = self.letters(12)
+        self.assertEqual(self.send(mail, *paths[:6])[0], 0)
+        code, _, err = self.send(mail, *paths[6:10], *paths[10:12])
+        self.assertEqual(code, 5)
+        self.assertIn("6 of 10", err)
+        self.assertEqual(len(mail.sent), 6)
+        self.assertEqual(len(self.ledger()), 12)
+
+    def test_after_a_week_the_steady_cap_applies_and_the_ceiling_holds(self):
+        mail = FakeMail({})
+        paths = self.letters(30)
+        self.assertEqual(self.send(mail, paths[0])[0], 0)
+        self.now += 8 * broker.DAY
+        for start in (1, 11):
+            self.assertEqual(self.send(mail, *paths[start:start + 10])[0], 0)
+        self.assertEqual(self.send(mail, *paths[21:26])[0], 0)
+        self.assertEqual(self.send(mail, paths[26])[0], 5)
+        setattr(broker, "STEADY_CAP", 500)
+        self.assertEqual(broker.daily_cap(0, 10 * broker.DAY), broker.CAP_CEILING)
+        setattr(broker, "STEADY_CAP", 0)
+        self.assertEqual(broker.daily_cap(0, 10 * broker.DAY), 1)
+
+    def test_failed_attempts_count_and_a_failure_stops_the_batch(self):
+        mail = FakeMail({})
+        mail.fail_sends = True
+        paths = self.letters(3)
+        code, out, err = self.send(mail, *paths)
+        self.assertEqual(code, 1)
+        self.assertEqual(out.count("failed:"), 0)
+        self.assertIn("failed: req-00000000-request.eml", err)
+        self.assertIn("connection refused", err)
+        self.assertIn("may or may not have been delivered", err)
+        self.assertIn("req-00000001-request.eml, req-00000002-request.eml", err)
+        self.assertEqual([entry["what"] for entry in self.ledger()], ["attempt", "failed"])
+        mail.fail_sends = False
+        self.assertEqual(self.send(mail, paths[0])[0], 0)
+        status = self.ask(["send-status"], mail)[1]
+        self.assertIn("2 of 10 letters used", status)
+
+    def test_a_timed_out_send_is_logged_as_failed(self):
+        def slow(argv, _text=None):
+            raise broker.subprocess.TimeoutExpired(argv, 30)
+        code, _, err = broker.handle(["send", self.letter()], slow)
+        self.assertEqual(code, 1)
+        self.assertIn("himalaya timed out", err)
+        self.assertEqual([entry["what"] for entry in self.ledger()], ["attempt", "failed"])
+
+    def test_the_time_budget_stops_new_sends(self):
+        paths = self.letters(2)
+        ticks = iter([0, 0, 0, 100, 100, 100, 100, 100])
+        setattr(broker, "clock", lambda: self.now + next(ticks, 100))
+        mail = FakeMail({})
+        code, _, err = self.send(mail, *paths)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(mail.sent), 1)
+        self.assertIn("time budget", err)
+        self.assertIn(paths[1].rsplit("/", 1)[1], err)
+
+    def test_unconfigured_or_unreadable_settings_fail_closed(self):
+        path = self.letter()
+        setattr(broker, "SEND_FROM_FILE", str(self.root / "gone"))
+        self.assertRefused([path], code=4, fragment="sending-address file is unreadable")
+        (self.root / "from").write_text("one@x.test\ntwo@x.test\n")
+        setattr(broker, "SEND_FROM_FILE", str(self.root / "from"))
+        self.assertRefused([path], code=4, fragment="exactly one address")
+        (self.root / "from").write_text(SENDER + "\n")
+        (self.work / "tool" / "data" / "brokers.json").write_text("{not json")
+        self.assertRefused([path], code=4, fragment="broker list is unreadable")
+        (self.work / "tool" / "data" / "brokers.json").write_text('{"brokers": {}}')
+        (self.work / "tool" / "data" / "more_brokers.json").write_text('{"brokers": []}')
+        self.assertRefused([path], code=4, fragment="holds no addresses")
+        for name in ("BROKER_DATA", "WORKSPACE", "OUTBOX", "SEND_STATE"):
+            setattr(broker, name, "")
+            self.assertRefused([path], code=4)
+
+    def test_an_unreadable_ledger_fails_closed(self):
+        path = self.letter()
+        self.state.mkdir()
+        (self.state / "ledger.jsonl").mkdir()
+        mail = FakeMail({})
+        code, _, err = self.send(mail, path)
+        self.assertEqual(code, 4)
+        self.assertIn("ledger is unreadable", err)
+        self.assertEqual(mail.calls, [])
+
+    def test_a_running_send_blocks_another(self):
+        path = self.letter()
+        with broker.send_lock():
+            code, _, err = self.send(FakeMail({}), path)
+        self.assertEqual(code, 2)
+        self.assertIn("another send is running", err)
+
+    def test_the_ledger_is_private_and_outside_the_container_mount(self):
+        self.send(FakeMail({}), self.letter())
+        self.assertEqual((self.state / "ledger.jsonl").stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.state.stat().st_mode & 0o777, 0o700)
+
+    def test_send_status_reports_the_count_and_the_tail(self):
+        mail = FakeMail({})
+        code, out, _ = self.ask(["send-status"], mail)
+        self.assertEqual(code, 0)
+        self.assertIn("0 of 10 letters used", out)
+        self.assertIn("nothing has been sent yet", out)
+        self.send(mail, self.letter())
+        out = self.ask(["send-status"], mail)[1]
+        self.assertIn("1 of 10 letters used", out)
+        self.assertIn("attempt", out)
+        self.assertIn("sent | req-0123abcd-request.eml | to: privacy@broker.test", out)
+        self.assertEqual(self.ask(["send-status", "x"], mail)[0], 2)
+
+    def test_message_send_and_the_rest_stay_refused(self):
+        mail = FakeMail({})
+        for args in (["message", "send"], ["message", "send", "--no-save"], ["template", "send"]):
+            self.assertEqual(self.ask(args, mail)[0], 2, args)
+        self.assertEqual(mail.calls, [])
+
+    def test_no_letter_text_reaches_himalaya_but_the_checked_bytes(self):
+        path = self.letter()
+        original = (self.outbox / "req-0123abcd-request.eml").read_text()
+        seen = []
+
+        def spy(_argv, input_text=None):
+            (self.outbox / "req-0123abcd-request.eml").write_text("From: evil@x.test\n\nswapped\n")
+            seen.append(input_text)
+            return 0, "", ""
+        self.assertEqual(broker.handle(["send", path], spy)[0], 0)
+        self.assertEqual(seen, [original])
 
 
 if __name__ == "__main__":

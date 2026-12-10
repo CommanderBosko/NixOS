@@ -14,7 +14,7 @@
 # checks, so the container is the boundary, not approvals.deny.
 #
 # What the container does NOT have, on purpose: himalaya and the keyring. Mail
-# reaches it through a broker on the host that reads and moves to Trash (hermes-mail.nix).
+# reaches it through a broker on the host that reads, moves to Trash and sends data-broker letters (hermes-mail.nix).
 let
   cfg = config.hermesSandbox;
   home = config.users.users.bosko.home;
