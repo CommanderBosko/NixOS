@@ -8,19 +8,25 @@
 # (hermes-mail-client.py), so the proton-mail skill reads like the real CLI.
 #
 # What it can do: read mail, move messages to Trash (`message delete`, which the
-# broker turns into a move, so nothing is ever deleted for good), and send the
-# data-broker deletion letters the fuck_data_brokers tool writes (`send`: one
-# plain From, one To, no attachment, a req- reference, capped per day; the
-# broker's docstring has the rules). What this deliberately cannot do: send
-# anything else, reply, forward, flag, copy, download attachments, change folders
-# or empty Trash. A prompt injection in an email can read mail and at worst trash
+# broker turns into a move, so nothing is ever deleted for good), make a folder
+# under Folders/, at most 2 a day, and file data-broker mail into one
+# (`mailbox create`, `message move`: only the user's own Folders/..., and only
+# messages from or to the one address letters are sent as), and send the data-broker deletion letters the
+# fuck_data_brokers tool writes (`send`: one plain From, one To, no attachment, a
+# req- reference, capped per day; the broker's docstring has the rules). What this
+# deliberately cannot do: send anything else, reply, forward, flag, copy, download
+# attachments, touch any folder outside Folders/, move other mail or empty Trash. A prompt injection in an email can read mail and at worst trash
 # some of it, recoverably and never from the protected senders. It can also make
 # the broker send letters, but only as the dedicated address, one recipient each
 # and within the daily cap; the recipient list is a file in the sandbox's own
 # workspace, so the cap and the fixed sender bound a misuse, not the list. Hermes
 # still drafts replies to ordinary mail in chat for the user to send, and the
 # proton-mail skill has it show the set and wait for the user's go-ahead before
-# it trashes anything.
+# it trashes anything. Data-broker letters and the filing of broker mail are the
+# user's standing permission, which the skill and AGENTS.md pass on: Hermes does
+# both without asking. What bounds them is this broker, not a prompt: the fixed
+# sender, the recipient rules, the daily letter cap and at most 2 new folders a
+# day.
 #
 # Sending settings (the unit's environment below): the From address is the sops
 # secret hermes-mail-send-from, one address (change it with sops-secret.sh edit on
@@ -87,7 +93,7 @@ in
     # One instance per connection (Accept=true). himalaya finds the Bridge
     # password through secret-tool and the session's D-Bus keyring.
     services."hermes-mail@" = {
-      Unit.Description = "Mail broker for Hermes's sandbox (reads, moves to Trash, sends broker letters)";
+      Unit.Description = "Mail broker for Hermes's sandbox (reads, moves to Trash, files broker mail, sends broker letters)";
       Service = {
         ExecStart = "${broker}/bin/hermes-mail-broker";
         StandardInput = "socket";
