@@ -1,4 +1,5 @@
-"""Mail broker for Hermes's sandbox container: it reads mail and moves it to Trash.
+"""Mail broker for Hermes's sandbox container: it reads mail, moves it to Trash and
+sends data-broker letters.
 
 Runs on the host as bosko, once per connection (systemd socket activation,
 Accept=yes; see hermes-mail.nix). The container holds no mail credential: it
@@ -8,10 +9,31 @@ account's real config (the Bridge password comes from the GNOME keyring, here
 and nowhere else) and sends back one JSON line {"code", "out", "err"}.
 
 Allowed: mailbox list, envelope list, envelope search, message read,
-protected-senders (answered from the list below, not by himalaya) and message
-delete. Anything else, including send, reply, forward, flag changes, copy,
-attachment download, folder changes, --config/--account/--backend and every
+protected-senders (answered from the list below, not by himalaya), message
+delete, and two verbs of its own, send and send-status (below). Anything else,
+including message send, reply, forward, flag changes, copy, attachment
+download, folder changes, --config/--account/--backend and every
 protocol-specific subcommand, is refused.
+
+send PATH... (1 to MAX_LETTERS) is the one way mail leaves this broker, and it
+is kept to the letters the fuck_data_brokers tool writes into its outbox. Each
+PATH is a container path, CONTAINER_OUTBOX/NAME.eml, read on the host from
+OUTBOX without following a link, once, and what was checked is what is sent
+(himalaya reads it from stdin). A letter is refused unless it has: exactly one
+From, a bare address equal to the one in $HERMES_MAIL_SEND_FROM (a sops
+secret); exactly one To, a bare address that is in the tool's brokers.json or
+more_brokers.json under $HERMES_MAIL_BROKER_DATA; no Cc, Bcc, Reply-To, Sender
+or Resent-* header; no attachment; and a req-XXXXXXXX reference in its subject
+or body. One bad letter refuses the whole call. A letter whose exact bytes were
+already sent is refused. At most 10 letters in any rolling 24 hours for the
+first week after the first send, then HERMES_MAIL_SEND_DAILY_CAP (default 25,
+never above 50); every attempt counts, delivered or not. The ledger of
+attempts (HERMES_MAIL_SEND_STATE) is outside the directory the container
+mounts, so it cannot be edited from there. Every attempt is journaled and
+answered line by line; send-status prints the ledger's tail and the count.
+The recipient list lives in the sandbox's own workspace, so a model that can
+write there can change it: the cap, the fixed From, the one-recipient rule and
+the req- reference are what bound a misuse, not the list.
 
 `message delete -m MAILBOX ID...` is the one write command and it never deletes
 for good: it is rewritten to `himalaya message move -f MAILBOX -t Trash ID...`,
@@ -42,16 +64,22 @@ Exit codes, for the agent on the other side of the socket:
      read to see who it involves; the request is refused and nothing changed,
      so tell the user (the system needs attention, the mail is not necessarily
      protected)
+  5  over the daily send limit: nothing was sent; wait, or tell the user
 """
+import contextlib
 import email
 import email.errors
 import email.header
 import email.utils
+import fcntl
+import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
+import time
 
 MAX_REQUEST = 8192
 MAX_OUTPUT = 60000
@@ -176,7 +204,7 @@ def build(args, commands=COMMANDS):
         raise ValueError("only read-only commands and message delete (to Trash) "
                          "are available here: mailbox list, envelope list, "
                          "envelope search, message read, message delete, "
-                         "protected-senders")
+                         "protected-senders, send, send-status")
     spec, low, high = commands[key]
     out = list(key)
     positional = []
@@ -321,11 +349,289 @@ def guard(key, argv, run):
     return audit
 
 
-def run_himalaya(argv):
-    """Run himalaya; return (code, out, err)."""
+class OverCap(Exception):
+    """A send would go past the daily limit, so none of it is sent."""
+
+
+# Sending: see the docstring. Every setting comes from the unit's environment.
+SEND = "send"
+SEND_STATUS = "send-status"
+MAX_LETTERS = 10
+MAX_LETTER = 65536
+SEND_BUDGET = 45   # seconds into a call after which no new letter is started
+SEND_TIMEOUT = 30  # seconds one himalaya send may take
+DAY = 86400
+FIRST_WEEK = 7 * DAY
+FIRST_WEEK_CAP = 10
+CAP_CEILING = 50
+BARRED = ("Cc", "Bcc", "Reply-To", "Sender", "Resent-From", "Resent-To",
+          "Resent-Cc", "Resent-Bcc")
+LETTER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.eml")
+ADDRESS = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+REFERENCE = re.compile(r"req-[0-9a-f]{8}")
+try:
+    STEADY_CAP = int(os.environ.get("HERMES_MAIL_SEND_DAILY_CAP", "25"))
+except ValueError:
+    STEADY_CAP = 25
+SEND_FROM_FILE = os.environ.get("HERMES_MAIL_SEND_FROM", "")
+WORKSPACE = os.environ.get("HERMES_MAIL_WORKSPACE", "")
+OUTBOX = os.environ.get("HERMES_MAIL_OUTBOX", "")
+CONTAINER_OUTBOX = os.environ.get("HERMES_MAIL_CONTAINER_OUTBOX",
+                                  "/workspace/FDB_HOME/outbox")
+BROKER_DATA = os.environ.get("HERMES_MAIL_BROKER_DATA", "")
+SEND_STATE = os.environ.get("HERMES_MAIL_SEND_STATE", "")
+clock = time.time
+
+
+def load_sender():
+    """The one address letters may be sent from, lowercased; CannotCheck if unusable."""
+    try:
+        with open(SEND_FROM_FILE, encoding="utf-8") as handle:
+            lines = [line.strip().lower() for line in handle]
+    except (OSError, ValueError) as exc:
+        raise CannotCheck("the sending-address file is unreadable (%s)"
+                          % (getattr(exc, "strerror", None) or "bad encoding"))
+    found = [line for line in lines if line and not line.startswith("#")]
+    if len(found) != 1 or not ADDRESS.fullmatch(found[0]):
+        raise CannotCheck("the sending-address file must hold exactly one address")
+    return found[0]
+
+
+def load_recipients():
+    """Every broker address in the tool's two lists, lowercased; CannotCheck if none."""
+    found = set()
+    if not BROKER_DATA:
+        raise CannotCheck("no broker list is configured")
+    try:
+        for name in ("brokers.json", "more_brokers.json"):
+            with open(os.path.join(BROKER_DATA, name), encoding="utf-8") as handle:
+                entries = json.load(handle).get("brokers", [])
+            if isinstance(entries, dict):
+                entries = entries.values()
+            for entry in entries:
+                address = entry.get("email") if isinstance(entry, dict) else None
+                if isinstance(address, str) and ADDRESS.fullmatch(address.strip()):
+                    found.add(address.strip().lower())
+    except (OSError, ValueError, AttributeError) as exc:
+        raise CannotCheck("the broker list is unreadable (%s)"
+                          % (getattr(exc, "strerror", None) or "bad data"))
+    if not found:
+        raise CannotCheck("the broker list holds no addresses")
+    return frozenset(found)
+
+
+def read_letter(name):
+    """The bytes of one outbox file, read once and never through a link."""
+    if not WORKSPACE or not OUTBOX or not SEND_STATE:
+        raise CannotCheck("sending is not configured")
+    root = os.path.realpath(WORKSPACE)
+    folder = os.path.realpath(OUTBOX)
+    if not folder.startswith(root + os.sep):
+        raise CannotCheck("the outbox is not inside the workspace")
+    try:
+        fd = os.open(os.path.join(folder, name),
+                     os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as exc:
+        raise ValueError("cannot read %s (%s)" % (name, exc.strerror or "error"))
+    with os.fdopen(fd, "rb") as handle:
+        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+            raise ValueError("%s is not a regular file" % name)
+        raw = handle.read(MAX_LETTER + 1)
+    if len(raw) > MAX_LETTER:
+        raise ValueError("%s is larger than %d bytes" % (name, MAX_LETTER))
+    return raw
+
+
+def one_address(message, header, name):
+    """The bare address in a header that must hold that and nothing else."""
+    values = message.get_all(header, [])
+    if len(values) != 1:
+        raise ValueError("%s needs exactly one %s header" % (name, header))
+    value = " ".join(str(values[0]).split())
+    if not ADDRESS.fullmatch(value):
+        raise ValueError("%s: the %s header must be one plain address, with no "
+                         "name or brackets" % (name, header))
+    return value.lower()
+
+
+def check_letter(arg, sender, recipients):
+    """The checked letter for one container path; ValueError says what is wrong."""
+    directory, _, name = arg.rpartition("/")
+    if directory != CONTAINER_OUTBOX.rstrip("/") or not LETTER.fullmatch(name):
+        raise ValueError("send takes files named %s/NAME.eml and nothing else"
+                         % CONTAINER_OUTBOX.rstrip("/"))
+    raw = read_letter(name)
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError("%s is not UTF-8 text" % name)
+    message = email.message_from_string(text)
+    for header in BARRED:
+        if message.get_all(header):
+            raise ValueError("%s has a %s header; a letter has one From, one To "
+                             "and nothing else addressed" % (name, header))
+    if one_address(message, "From", name) != sender:
+        raise ValueError("%s is not from the address this broker sends as" % name)
+    recipient = one_address(message, "To", name)
+    if recipient not in recipients:
+        raise ValueError("%s: %s is not in the data-broker list" % (name, recipient))
+    if (message.is_multipart() or message.get_content_maintype() != "text"
+            or message.get("Content-Disposition")):
+        raise ValueError("%s has an attachment or is not plain text" % name)
+    subject = header_text(message, "Subject")
+    reference = REFERENCE.search(subject + "\n" + str(message.get_payload()))
+    if reference is None:
+        raise ValueError("%s has no req- reference in its subject or body" % name)
+    return {"name": name, "to": recipient, "ref": reference.group(0),
+            "sha": hashlib.sha256(raw).hexdigest(), "text": text}
+
+
+def read_ledger():
+    """The send ledger (one JSON object per line); CannotCheck if it cannot be read."""
+    if not SEND_STATE:
+        raise CannotCheck("no send ledger is configured")
+    found = []
+    try:
+        with open(os.path.join(SEND_STATE, "ledger.jsonl"), encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(entry, dict) and isinstance(entry.get("ts"), int):
+                    found.append(entry)
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as exc:
+        raise CannotCheck("the send ledger is unreadable (%s)"
+                          % (getattr(exc, "strerror", None) or "bad encoding"))
+    return found
+
+
+def write_ledger(entry):
+    """Append one entry and force it to disk before anything depends on it."""
+    fd = os.open(os.path.join(SEND_STATE, "ledger.jsonl"),
+                 os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, sort_keys=True) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
+@contextlib.contextmanager
+def send_lock():
+    """One send at a time, so two calls cannot both pass the cap check."""
+    os.makedirs(SEND_STATE, mode=0o700, exist_ok=True)
+    fd = os.open(os.path.join(SEND_STATE, "lock"), os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise ValueError("another send is running; try again in a minute")
+        yield
+    finally:
+        os.close(fd)
+
+
+def daily_cap(started, now):
+    """Letters per rolling 24 hours: FIRST_WEEK_CAP for a week after the first send."""
+    if now - started < FIRST_WEEK:
+        return FIRST_WEEK_CAP
+    return max(1, min(STEADY_CAP, CAP_CEILING))
+
+
+def used_today(entries, now):
+    return sum(1 for entry in entries
+               if entry.get("what") == "attempt" and entry["ts"] > now - DAY)
+
+
+def stamp(seconds):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(seconds))
+
+
+def send(args, run):
+    """Send the checked letters named by args; return (code, out, err)."""
+    names = list(dict.fromkeys(args))
+    if not 1 <= len(names) <= MAX_LETTERS:
+        raise ValueError("send takes 1 to %d letters, each %s/NAME.eml"
+                         % (MAX_LETTERS, CONTAINER_OUTBOX.rstrip("/")))
+    sender = load_sender()
+    recipients = load_recipients()
+    letters = [check_letter(name, sender, recipients) for name in names]
+    if len({letter["sha"] for letter in letters}) != len(letters):
+        raise ValueError("two of these letters are the same message")
+    started = int(clock())
+    out, err, code = [], "", 0
+    with send_lock():
+        entries = read_ledger()
+        now = int(clock())
+        done = {entry.get("sha") for entry in entries if entry.get("what") == "sent"}
+        for letter in letters:
+            if letter["sha"] in done:
+                raise ValueError("%s was already sent" % letter["name"])
+        limit = daily_cap(min([entry["ts"] for entry in entries] or [now]), now)
+        used = used_today(entries, now)
+        if used + len(letters) > limit:
+            raise OverCap("%d of %d letters used in the last 24 hours and %d more "
+                          "asked for; nothing was sent" % (used, limit, len(letters)))
+        for index, letter in enumerate(letters):
+            if clock() - started > SEND_BUDGET:
+                err = "time budget used up: not attempted: " + ", ".join(
+                    item["name"] for item in letters[index:]) + "\n"
+                code = 1
+                break
+            record = {"name": letter["name"], "to": letter["to"],
+                      "ref": letter["ref"], "sha": letter["sha"]}
+            write_ledger(dict(record, ts=int(clock()), what="attempt"))
+            try:
+                result, _, problem = run(["message", "send", "--no-save"], letter["text"])
+            except subprocess.TimeoutExpired:
+                result, problem = 124, "himalaya timed out"
+            except OSError as exc:
+                result, problem = 127, "cannot run himalaya: " + str(exc)
+            outcome = "sent" if result == 0 else "failed"
+            write_ledger(dict(record, ts=int(clock()), what=outcome, code=result))
+            line = "%s: %s | to: %s | ref: %s" % (
+                outcome, clean(letter["name"], 64), letter["to"], letter["ref"])
+            print("hermes-mail: send " + line, file=sys.stderr)
+            if result == 0:
+                out.append(line + "\n")
+                continue
+            code = 1
+            reason = clean(problem.strip().splitlines()[-1] if problem.strip() else "")
+            err = ("%s (%s), so this letter may or may not have been delivered; "
+                   "not attempted: %s\n" % (
+                       line, reason or "no reason given",
+                       ", ".join(item["name"] for item in letters[index + 1:]) or "none"))
+            break
+        used = used_today(read_ledger(), int(clock()))
+    out.append("%d of %d letters used in the last 24 hours\n" % (used, limit))
+    return code, "".join(out), err
+
+
+def send_status():
+    """The ledger's tail and the count against the limit, for the agent to read."""
+    entries = read_ledger()
+    now = int(clock())
+    limit = daily_cap(min([entry["ts"] for entry in entries] or [now]), now)
+    lines = ["%d of %d letters used in the last 24 hours\n" % (used_today(entries, now), limit)]
+    if not entries:
+        lines.append("nothing has been sent yet\n")
+    for entry in entries[-20:]:
+        lines.append("%s %s | %s | to: %s | ref: %s\n" % (
+            stamp(entry["ts"]), clean(entry.get("what", "?"), 12),
+            clean(entry.get("name", "?"), 64), clean(entry.get("to", "?"), 80),
+            clean(entry.get("ref", "?"), 20)))
+    return 0, "".join(lines), ""
+
+
+def run_himalaya(argv, input_text=None):
+    """Run himalaya; return (code, out, err). input_text goes to its stdin."""
     done = subprocess.run(
         ["himalaya"] + argv, capture_output=True, encoding="utf-8",
-        errors="replace", stdin=subprocess.DEVNULL, timeout=TIMEOUT)
+        errors="replace", input=input_text,
+        stdin=None if input_text is not None else subprocess.DEVNULL,
+        timeout=TIMEOUT if input_text is None else SEND_TIMEOUT)
     return done.returncode, done.stdout, done.stderr
 
 
@@ -343,6 +649,20 @@ def handle(args, run, commands=COMMANDS):
         except CannotCheck as exc:
             return 4, "", "cannot list: " + str(exc) + "\n"
         return 0, "".join(address + "\n" for address in found), ""
+    if args[:1] in ([SEND], [SEND_STATUS]):
+        try:
+            if args[0] == SEND:
+                return send(args[1:], run)
+            if len(args) > 1:
+                raise ValueError("send-status takes no arguments")
+            return send_status()
+        except OverCap as exc:
+            return 5, "", "refused: daily limit: %s\n" % exc
+        except CannotCheck as exc:
+            return 4, "", ("refused: %s, so nothing was sent. Tell the user; the "
+                           "letters are not necessarily wrong\n" % exc)
+        except ValueError as exc:
+            return 2, "", "refused: " + str(exc) + "\n"
     try:
         argv = build(args, commands)
         audit = guard((argv[0], argv[1]), argv, run)
