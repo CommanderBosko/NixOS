@@ -94,6 +94,10 @@ class BrokerTest(unittest.TestCase):
         self.from_path = pathlib.Path(folder.name) / "from"
         self.from_path.write_text("# the dedicated address\n" + SENDER.upper() + "\n")
         setattr(broker, "SEND_FROM_FILE", str(self.from_path))
+        self.state = pathlib.Path(folder.name) / "state"
+        self.now = 1_800_000_000
+        setattr(broker, "SEND_STATE", str(self.state))
+        setattr(broker, "clock", lambda: self.now)
         self.log = ""
 
     def ask(self, args, mail, commands=broker.COMMANDS):
@@ -358,7 +362,6 @@ class BrokerTest(unittest.TestCase):
         setattr(broker, "PROTECTED_FILE", "")
         self.assertEqual(self.ask(["protected-senders"], FakeMail({}))[0], 4)
 
-
     def file_into(self, mail, *ids, source="INBOX", destination="Folders/Data Broker"):
         return self.ask(["message", "move", "-m", source, "-t", destination] + list(ids), mail)
 
@@ -511,6 +514,71 @@ class BrokerTest(unittest.TestCase):
                      ["--json", "Folders/a"], ["Folders/a", "--json"], ["-f", "Folders/a"]):
             self.assertEqual(self.ask(["mailbox", "create"] + args, mail)[0], 2, args)
         self.assertEqual(mail.calls, [])
+
+    def test_two_folders_a_day_and_the_third_is_refused(self):
+        mail = FakeMail({})
+        make = lambda name: self.ask(["mailbox", "create", "Folders/" + name], mail)  # noqa: E731
+        self.assertEqual(make("a")[0], 0)
+        self.now += 3600
+        self.assertEqual(make("b")[0], 0)
+        self.now += 3600
+        code, out, err = make("c")
+        self.assertEqual((code, out), (5, ""))
+        self.assertIn("2 of 2 folders created in the last 24 hours", err)
+        self.assertIn("no folder was created", err)
+        self.assertEqual(mail.calls, [["imap", "create", "Folders/a"],
+                                      ["imap", "create", "Folders/b"]])
+        self.assertNotIn("Folders/c", self.log)
+        self.now += 22 * 3600 - 1
+        self.assertEqual(make("c")[0], 5)
+        self.now += 2
+        self.assertEqual(make("c")[0], 0)
+        self.assertEqual(make("d")[0], 5)
+        self.assertEqual(len(mail.calls), 3)
+
+    def test_refused_and_failed_creates_are_counted_correctly(self):
+        mail = FakeMail({})
+        for name in ("Inbox", "Labels/x", "Folders/", "Folders/../x"):
+            self.assertEqual(self.ask(["mailbox", "create", name], mail)[0], 2, name)
+        self.assertFalse((self.state / "folders.jsonl").exists())
+        mail.fail_creates = True
+        self.assertEqual(self.ask(["mailbox", "create", "Folders/a"], mail)[0], 1)
+        self.assertEqual(self.ask(["mailbox", "create", "Folders/a"], mail)[0], 1)
+        self.assertEqual(self.ask(["mailbox", "create", "Folders/b"], mail)[0], 5)
+        entries = [json.loads(line) for line in
+                   (self.state / "folders.jsonl").read_text().splitlines()]
+        self.assertEqual([entry["name"] for entry in entries], ["Folders/a", "Folders/a"])
+        self.assertEqual(len(mail.calls), 2)
+
+    def test_the_folder_ledger_is_private_and_apart_from_the_letters(self):
+        mail = FakeMail({})
+        self.assertEqual(self.ask(["mailbox", "create", "Folders/a"], mail)[0], 0)
+        self.assertEqual((self.state / "folders.jsonl").stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.state.stat().st_mode & 0o777, 0o700)
+        self.assertFalse((self.state / "ledger.jsonl").exists())
+        self.assertEqual(self.ask(["send-status"], mail)[0], 0)
+        self.assertIn("0 of 10 letters used", self.ask(["send-status"], mail)[1])
+
+    def test_folders_fail_closed_without_a_ledger_and_wait_for_a_running_create(self):
+        mail = FakeMail({})
+        setattr(broker, "SEND_STATE", "")
+        self.assertEqual(self.ask(["mailbox", "create", "Folders/a"], mail)[0], 4)
+        setattr(broker, "SEND_STATE", str(self.state))
+        self.state.mkdir(mode=0o700)
+        (self.state / "folders.jsonl").mkdir()
+        self.assertEqual(self.ask(["mailbox", "create", "Folders/a"], mail)[0], 4)
+        (self.state / "folders.jsonl").rmdir()
+        self.state.chmod(0o500)
+        self.addCleanup(self.state.chmod, 0o700)
+        if os.geteuid() != 0:
+            self.assertEqual(self.ask(["mailbox", "create", "Folders/a"], mail)[0], 4)
+        self.state.chmod(0o700)
+        with broker.send_lock("folders.lock", "folder creation"):
+            code, _, err = self.ask(["mailbox", "create", "Folders/a"], mail)
+            self.assertEqual(code, 2)
+            self.assertIn("another folder creation is running", err)
+        self.assertEqual(mail.calls, [])
+        self.assertEqual(self.ask(["mailbox", "create", "Folders/a"], mail)[0], 0)
 
     def test_a_failed_create_says_it_may_not_exist(self):
         mail = FakeMail({})

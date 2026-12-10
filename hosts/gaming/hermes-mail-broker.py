@@ -53,7 +53,9 @@ NAME must start with "Folders/" (case-sensitive, no empty, "." or ".." parts), s
 a role folder (Inbox, Sent, Trash, Spam, Drafts, Archive, All Mail) and the
 Labels/ folders can neither be created nor moved into. himalaya's shared layer
 has no mailbox create, so the broker runs `imap create NAME` for it; creating a
-folder that exists is whatever the server answers. A move takes at most MAX_FILE
+folder that exists is whatever the server answers. At most FOLDER_CAP folders are
+created in any rolling 24 hours (every attempt counts, in folders.jsonl beside the
+send ledger; exit 5 over it). A move takes at most MAX_FILE
 ids from one mailbox (not All Mail, which Bridge will not move out of), reads each
 message first and refuses the whole call, nothing moved, unless every message has
 the one address in $HERMES_MAIL_SEND_FROM in its From or To header, as delivered,
@@ -80,7 +82,8 @@ Exit codes, for the agent on the other side of the socket:
      read to see who it involves; the request is refused and nothing changed,
      so tell the user (the system needs attention, the mail is not necessarily
      protected)
-  5  over the daily send limit: nothing was sent; wait, or tell the user
+  5  over a daily limit (letters sent, or folders created): nothing was sent or
+     made; wait, or tell the user
 """
 import contextlib
 import email
@@ -458,6 +461,13 @@ class OverCap(Exception):
 
 
 # Sending: see the docstring. Every setting comes from the unit's environment.
+# Making folders is capped too: a rolling 24 hours, in its own ledger and lock next
+# to the letters' (outside the container mount), so a runaway can clutter the
+# mailbox with at most FOLDER_CAP empty folders a day.
+LEDGER = "ledger.jsonl"
+FOLDER_LEDGER = "folders.jsonl"
+FOLDER_LOCK = "folders.lock"
+FOLDER_CAP = 2
 SEND = "send"
 SEND_STATUS = "send-status"
 MAX_LETTERS = 10
@@ -590,13 +600,13 @@ def check_letter(arg, sender, recipients):
             "sha": hashlib.sha256(raw).hexdigest(), "text": text}
 
 
-def read_ledger():
-    """The send ledger (one JSON object per line); CannotCheck if it cannot be read."""
+def read_ledger(name=LEDGER):
+    """A ledger (one JSON object per line); CannotCheck if it cannot be read."""
     if not SEND_STATE:
         raise CannotCheck("no send ledger is configured")
     found = []
     try:
-        with open(os.path.join(SEND_STATE, "ledger.jsonl"), encoding="utf-8") as handle:
+        with open(os.path.join(SEND_STATE, name), encoding="utf-8") as handle:
             for line in handle:
                 try:
                     entry = json.loads(line)
@@ -612,9 +622,9 @@ def read_ledger():
     return found
 
 
-def write_ledger(entry):
+def write_ledger(entry, name=LEDGER):
     """Append one entry and force it to disk before anything depends on it."""
-    fd = os.open(os.path.join(SEND_STATE, "ledger.jsonl"),
+    fd = os.open(os.path.join(SEND_STATE, name),
                  os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     with os.fdopen(fd, "a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry, sort_keys=True) + "\n")
@@ -623,15 +633,15 @@ def write_ledger(entry):
 
 
 @contextlib.contextmanager
-def send_lock():
-    """One send at a time, so two calls cannot both pass the cap check."""
+def send_lock(name="lock", what="send"):
+    """One send (or folder creation) at a time, so two calls cannot both pass the cap."""
     os.makedirs(SEND_STATE, mode=0o700, exist_ok=True)
-    fd = os.open(os.path.join(SEND_STATE, "lock"), os.O_WRONLY | os.O_CREAT, 0o600)
+    fd = os.open(os.path.join(SEND_STATE, name), os.O_WRONLY | os.O_CREAT, 0o600)
     try:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            raise ValueError("another send is running; try again in a minute")
+            raise ValueError("another %s is running; try again in a minute" % what)
         yield
     finally:
         os.close(fd)
@@ -647,6 +657,28 @@ def daily_cap(started, now):
 def used_today(entries, now):
     return sum(1 for entry in entries
                if entry.get("what") == "attempt" and entry["ts"] > now - DAY)
+
+
+def reserve_folder(folder):
+    """Count one folder creation against the daily cap before it is attempted.
+
+    Every attempt counts, made or not, like a letter. OverCap when the cap is
+    used up; CannotCheck when the ledger cannot be read or is not configured.
+    """
+    if not SEND_STATE:
+        raise CannotCheck("no send ledger is configured")
+    try:
+        with send_lock(FOLDER_LOCK, "folder creation"):
+            entries = read_ledger(FOLDER_LEDGER)
+            now = int(clock())
+            used = used_today(entries, now)
+            if used >= FOLDER_CAP:
+                raise OverCap("%d of %d folders created in the last 24 hours; no "
+                              "folder was created" % (used, FOLDER_CAP))
+            write_ledger({"name": folder, "ts": now, "what": "attempt"}, FOLDER_LEDGER)
+    except OSError as exc:
+        raise CannotCheck("the folder ledger cannot be used (%s)"
+                          % (exc.strerror or "error"))
 
 
 def stamp(seconds):
@@ -779,6 +811,10 @@ def handle(args, run, commands=COMMANDS):
     try:
         argv = build(args, commands)
         audit = guard((argv[0], argv[1]), argv, run)
+        if tuple(argv[:2]) == CREATED:
+            reserve_folder(argv[2])
+    except OverCap as exc:
+        return 5, "", "refused: daily limit: %s\n" % exc
     except Protected as exc:
         return 3, "", ("refused: %s; mail from or to protected addresses is "
                        "never deleted\n" % exc)
