@@ -1,3 +1,31 @@
+## Session: 2026-12-02 (session 164) — No old-Pinchflat leftovers; tmp dir cleaned and aged out by a tmpfiles rule
+
+**Focus**: The user asked whether the old Pinchflat left extraneous files behind after the switch to pinchflat-ngx, then had the cruft cleaned and a rule added; a side question about a "Season 2026" card in Jellyfin was explained and left alone.
+
+### What changed (and why)
+- **Nothing was orphaned by the package switch:** pinchflat-ngx reuses the `pinchflat` user, `/var/lib/pinchflat` and the DB, and the repo has no old package or option. The real cruft was Pinchflat's own tmp dir (3.3 GB of yt-dlp metadata JSON and thumbnails back to 2026-08-03; it is never pruned) and `~/pinchflat-db-backup-20261024` from the closed PR #57 attempt. The user ran the cleanup: tmp went 3.3 GB to 581 MB, nothing older than 14 days left, the service stayed active.
+- **`hosts/gaming/pinchflat.nix` (#180, `5335cce`):** `"e /var/lib/pinchflat/tmp - - - 14d -"` so the dir ages itself out instead of regrowing. Dry-run clean (+12.5 KiB, no kernel or service change), applied by the user as gaming gen 531, rule confirmed loaded.
+- **"Season 2026" card:** traced to the 2026-11-29 output template change (`Season {{ upload_year }}`), which created `Season 2026/` folders next to 36 old per-video folders; they age out by ~2026-12-12. The user chose to leave it.
+
+### Decisions
+- A tmpfiles `e` rule rather than a repeat manual delete, because the directory only grows.
+- Keep `~/pinchflat-db-backup-20261114` (only pre-NGX rollback), delete the October one.
+- Keep the Season folder in the template: removing it would stop `tvshow.nfo` and series art again.
+
+### Issues / surprises
+- The post-merge tree check first printed a mismatch (`origin/main` at the pre-merge tree); a re-check showed both trees equal (`a10645b`) and the merge diff was only the PR's +6/-2, so it was a stale read, not a real difference.
+- The first `git show` of `project-state.md` in the REPL came back truncated to 8 KB (the shell wrapper filters output); redirect it to a file before reading.
+- The Season-card explanation comes from files and the Pinchflat DB; nobody looked at the Jellyfin UI.
+
+### Next session
+- Around 2026-12-12 confirm the old per-video folders are gone and each channel shows only Season 2026; after 12-16 check the tmp dir stays small; bump nixpkgs when Pinchflat-NGX 2026.11.3 lands (details in `project-state.md`).
+
+**Commits**: `7f38634..5335cce` (1 commit plus its merge)
+
+Secret-scan: clean (tree + 2,194 commits, all 5 `secrets/*.yaml` encrypted).
+
+---
+
 ## Session: 2026-12-01 (session 163) — Vesktop screen share fixed: setuid `novpn-run` replaces `sg novpn`
 
 **Focus**: The user reported Vesktop's "Share your screen" doing nothing on gaming; find the cause, fix it, apply it and land it. A side question asked for a Lutris equivalent of `proton-ge-bin` (no change).

@@ -4,6 +4,35 @@ _Older entries are in [session-summary-archive.md](session-summary-archive.md)._
 
 ---
 
+## Session: 2026-12-10 (session 169) — Hermes's mail broker grows send, trash and folders; 12-10 bump; bootvine
+
+**Focus**: A close over about eleven unclosed conversations since session 168 (I only read their transcripts and checked live state): the `/hermes-inbox` proposals turned the read-only mail broker into a bounded actor, the 12-10 flake bump landed, and bootvine went onto the desktops.
+
+### What changed (and why)
+- **Mail broker (#213-#215, #218, #219, #221, #222):** a never-delete list matched on From or To (exit 3 protected, exit 4 could not check), delete as a move to Trash (at most 25 ids, one protected message refuses the batch), All Mail deletes refused up front, a `send` verb for the data-broker letters from a dedicated Proton address kept in a sops secret (capped 10 a day the first week, ledger outside the container mount), and `mailbox create Folders/NAME` (2 a day) plus `message move` into `Folders/` for broker mail only. The user wanted Hermes to need the NixOS config less now that it is sandboxed; every limit is enforced by the broker, not a prompt.
+- **Live on gaming (gen 555):** all of it, checked through the broker socket. Hermes sent its first 10 letters at 17:40 EST (Bridge accepted the dedicated From); `Folders/Data Broker` exists and holds one Sent letter. gaming's toplevel at `main` equals what runs.
+- **Flake bump (#220):** eight inputs, nixpkgs `f13cc22`; flake check and deep-eval passed on all 5 hosts. Only gaming has it so far.
+- **bootvine (#217):** `services.bootvine.enable = true` on the three desktops; the journal shows it handing over at both 12-10 boots. Also `nixos_generation_info` metric (#212), `land-prs` gotchas (#216), and a Wanted/Lutris update-loop fix saved as a memory note.
+
+### Decisions
+- Proposals are checked against live state before implementing; #218 was only partly true, so only its real fixes went in, and the user's mail was never read to test (ids, exit codes and refusals only).
+- Hermes's reference-file edits (#215 item 4) were declined: a street address and personal folder names, public repo.
+- The recipient list stays in the sandbox workspace (the user's choice), so the fixed sender, one recipient per letter, the `req-` rule and the cap bound misuse, not the list.
+
+### Issues / surprises
+- #213's guard parsed himalaya's old move syntax and would never have matched a real move; #214 fixed it. himalaya's own `delete` removes mail for good once in Trash, so the broker never runs it.
+- A rebuild from `main` before #219 merged would have reverted the encrypted list; the merge followed at once.
+- A heredoc terminator not on its own line put `EOF 2>&1` into a commit message (caught before pushing); the auto-mode classifier denied `rm -rf`, so `hosts/gaming/__pycache__/` is still untracked.
+
+### Next session
+- The user's own checks: Sent folder and replies for the 10 letters; a new Hermes session to file the rest and fix its own cleanup skill; later rebuild of laptop and natalie-laptop (both offline at the close); famdash deploy of the 12-10 bump.
+
+**Commits**: `92d199e..3b73682` (14 non-merge commits, none from this close's own conversation)
+
+Secret-scan: clean (tree + 2,302 commits, all 6 `secrets/*.yaml` encrypted).
+
+---
+
 ## Session: 2026-12-07 (session 168) — FamDash MCP live for Hermes, 12-03 bump rolled out, `dix` everywhere, `/review-pr`
 
 **Focus**: A close over about ten unclosed conversations since session 167 (I only read their transcripts and memory notes): Hermes got the FamDash MCP server proven end to end on the real Pi, the 12-03 flake bump went out to the fleet, and `/review-pr` landed.
@@ -115,34 +144,6 @@ Secret-scan: clean (tree + 2,222 commits, all 6 `secrets/*.yaml` encrypted).
 **Commits**: `9175de6..f2f8a8b` (1 commit plus its merge)
 
 Secret-scan: clean (tree + 2,198 commits, all 5 `secrets/*.yaml` encrypted).
-
----
-
-## Session: 2026-12-02 (session 164) — No old-Pinchflat leftovers; tmp dir cleaned and aged out by a tmpfiles rule
-
-**Focus**: The user asked whether the old Pinchflat left extraneous files behind after the switch to pinchflat-ngx, then had the cruft cleaned and a rule added; a side question about a "Season 2026" card in Jellyfin was explained and left alone.
-
-### What changed (and why)
-- **Nothing was orphaned by the package switch:** pinchflat-ngx reuses the `pinchflat` user, `/var/lib/pinchflat` and the DB, and the repo has no old package or option. The real cruft was Pinchflat's own tmp dir (3.3 GB of yt-dlp metadata JSON and thumbnails back to 2026-08-03; it is never pruned) and `~/pinchflat-db-backup-20261024` from the closed PR #57 attempt. The user ran the cleanup: tmp went 3.3 GB to 581 MB, nothing older than 14 days left, the service stayed active.
-- **`hosts/gaming/pinchflat.nix` (#180, `5335cce`):** `"e /var/lib/pinchflat/tmp - - - 14d -"` so the dir ages itself out instead of regrowing. Dry-run clean (+12.5 KiB, no kernel or service change), applied by the user as gaming gen 531, rule confirmed loaded.
-- **"Season 2026" card:** traced to the 2026-11-29 output template change (`Season {{ upload_year }}`), which created `Season 2026/` folders next to 36 old per-video folders; they age out by ~2026-12-12. The user chose to leave it.
-
-### Decisions
-- A tmpfiles `e` rule rather than a repeat manual delete, because the directory only grows.
-- Keep `~/pinchflat-db-backup-20261114` (only pre-NGX rollback), delete the October one.
-- Keep the Season folder in the template: removing it would stop `tvshow.nfo` and series art again.
-
-### Issues / surprises
-- The post-merge tree check first printed a mismatch (`origin/main` at the pre-merge tree); a re-check showed both trees equal (`a10645b`) and the merge diff was only the PR's +6/-2, so it was a stale read, not a real difference.
-- The first `git show` of `project-state.md` in the REPL came back truncated to 8 KB (the shell wrapper filters output); redirect it to a file before reading.
-- The Season-card explanation comes from files and the Pinchflat DB; nobody looked at the Jellyfin UI.
-
-### Next session
-- Around 2026-12-12 confirm the old per-video folders are gone and each channel shows only Season 2026; after 12-16 check the tmp dir stays small; bump nixpkgs when Pinchflat-NGX 2026.11.3 lands (details in `project-state.md`).
-
-**Commits**: `7f38634..5335cce` (1 commit plus its merge)
-
-Secret-scan: clean (tree + 2,194 commits, all 5 `secrets/*.yaml` encrypted).
 
 ---
 
