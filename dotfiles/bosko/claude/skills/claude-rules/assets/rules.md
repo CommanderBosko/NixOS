@@ -17,7 +17,7 @@ Use the `/interview` skill to pin down the real goal with the user before starti
 ```markdown
 ## Verification Plan
 
-Before you do any work, state how you'll verify it with the `/verify` skill — say up front how you'll confirm each part actually works before calling it done. Pick the checks that fit this project (build, test suite, linter, type-check, running the app, hitting the endpoint, reading the logs) and name the specific commands. Lay out the plan with the work, not after it.
+Before you do any work, state up front how you'll verify it — how you'll confirm each part actually works before calling it done. (`/verify` is a user-only slash command: never call it via the Skill tool, state the plan in prose.) Pick the checks that fit this project (build, test suite, linter, type-check, running the app, hitting the endpoint, reading the logs) and name the specific commands. Lay out the plan with the work, not after it. A one-line plan is enough for a small, single-file change.
 ```
 
 ## Parallelize with Sub-Agents
