@@ -9,8 +9,7 @@
 #   node exporter  :9100           modules/node-exporter.nix (every desktop + the Pis, tailscale0 only)
 #
 # Everything here binds to loopback, so nothing is reachable off the box. Hermes
-# gets read-only access through `hermes-monitor` (below) and the skill in
-# hermes-monitoring-skill.md. Gaming is a desktop, so the stack only watches
+# gets read-only access through `hermes-monitor` (below). Gaming is a desktop, so the stack only watches
 # while it's on. The laptops are scraped but deliberately have no "down" alert
 # (they're often off); their series just go stale.
 let

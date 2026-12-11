@@ -5,7 +5,7 @@
 # on the host; a broker on the host runs himalaya for the container, but only for
 # a short allowlist of commands (hermes-mail-broker.py), over a unix socket mounted
 # into the container. The image's "himalaya" is a small client for that socket
-# (hermes-mail-client.py), so the proton-mail skill reads like the real CLI.
+# (hermes-mail-client.py), so its commands read like the real CLI.
 #
 # What it can do: read mail, move messages to Trash (`message delete`, which the
 # broker turns into a move, so nothing is ever deleted for good), make a folder
@@ -21,9 +21,9 @@
 # and within the daily cap; the recipient list is a file in the sandbox's own
 # workspace, so the cap and the fixed sender bound a misuse, not the list. Hermes
 # still drafts replies to ordinary mail in chat for the user to send, and the
-# proton-mail skill has it show the set and wait for the user's go-ahead before
-# it trashes anything. Data-broker letters and the filing of broker mail are the
-# user's standing permission, which the skill and AGENTS.md pass on: Hermes does
+# AGENTS.md (hermes-sandbox-AGENTS.md) has it show the set and wait for the user's
+# go-ahead before it trashes anything. Data-broker letters and the filing of broker
+# mail are the user's standing permission, which AGENTS.md passes on: Hermes does
 # both without asking. What bounds them is this broker, not a prompt: the fixed
 # sender, the recipient rules, the daily letter cap and at most 2 new folders a
 # day.

@@ -7,7 +7,7 @@
 # - The Bridge password is never in the repo or the config: the user stores it
 #   once in the GNOME keyring, and Himalaya reads it with secret-tool.
 # - One-time setup after the rebuild: log in to Bridge interactively, then
-#   store its password (see the Hermes proton-mail skill / project memory).
+#   store its password (see project memory).
 { config, pkgs, ... }:
 
 let
