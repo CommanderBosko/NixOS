@@ -88,7 +88,7 @@ himalaya send /workspace/FDB_HOME/outbox/req-0123abcd-request.eml ...   # up to 
 ```
 
 - The broker checks every letter and refuses the whole call (exit 2) if one fails: one From (the dedicated address, unchanged), one To that is in the tool's broker lists, no Cc, Bcc or Reply-To, no attachment, a `req-XXXXXXXX` reference, a file directly in the outbox. A letter whose exact text was already sent is refused. You cannot change the list of allowed senders or the cap; don't edit a letter's headers to get past a refusal.
-- Daily cap, counted over a rolling 24 hours: 10 for the first week after the first send, then 25 (never above 50). Every attempt counts, delivered or not. Over it (exit 5), nothing is sent: wait, and tell the user. Don't retry in a loop.
+- Daily cap, counted over a rolling 24 hours: 50, from the first day (up to 10 letters per call, so five calls). Every attempt counts, delivered or not. Over it (exit 5), nothing is sent: wait, and tell the user. Don't retry in a loop.
 - Each delivered letter prints `sent: NAME | to: ADDRESS | ref: req-...`. Mark letters as sent in the tool (`sent <refs>`) only for those lines. A failure line says the letter "may or may not have been delivered": stop, tell the user, don't resend, and look in `himalaya envelope list -m Sent` before anything else. The host journals every attempt and `send-status` shows the last 20.
 - Exit 4 means the broker could not check (sending is not set up, or a list or the ledger is unreadable); nothing was sent. Tell the user.
 - Replies from brokers arrive in the same mailbox and are read with the commands above. Reading them does not change what you may send.

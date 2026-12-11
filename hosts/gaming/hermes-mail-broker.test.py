@@ -557,7 +557,7 @@ class BrokerTest(unittest.TestCase):
         self.assertEqual(self.state.stat().st_mode & 0o777, 0o700)
         self.assertFalse((self.state / "ledger.jsonl").exists())
         self.assertEqual(self.ask(["send-status"], mail)[0], 0)
-        self.assertIn("0 of 10 letters used", self.ask(["send-status"], mail)[1])
+        self.assertIn("0 of 50 letters used", self.ask(["send-status"], mail)[1])
 
     def test_folders_fail_closed_without_a_ledger_and_wait_for_a_running_create(self):
         mail = FakeMail({})
@@ -626,7 +626,7 @@ class SendTest(unittest.TestCase):
         for name, value in (("WORKSPACE", str(self.work)), ("OUTBOX", str(self.outbox)),
                             ("CONTAINER_OUTBOX", OUTBOX), ("BROKER_DATA", str(data)),
                             ("SEND_FROM_FILE", str(self.root / "from")),
-                            ("SEND_STATE", str(self.state)), ("STEADY_CAP", 25),
+                            ("SEND_STATE", str(self.state)), ("SEND_CAP", 50),
                             ("clock", lambda: self.now)):
             setattr(broker, name, value)
 
@@ -670,7 +670,7 @@ class SendTest(unittest.TestCase):
         self.assertEqual(mail.calls, [["message", "send", "--no-save"]])
         self.assertEqual(mail.sent, [(self.outbox / "req-0123abcd-request.eml").read_text()])
         self.assertIn("sent: req-0123abcd-request.eml | to: privacy@broker.test | ref: req-0123abcd", out)
-        self.assertIn("1 of 10 letters used", out)
+        self.assertIn("1 of 50 letters used", out)
         self.assertIn("send sent: req-0123abcd-request.eml", self.log)
         self.assertEqual([entry["what"] for entry in self.ledger()], ["attempt", "sent"])
 
@@ -776,41 +776,49 @@ class SendTest(unittest.TestCase):
         two = self.letter("two.eml", ref="req-0000000a")
         self.assertEqual(self.send(FakeMail({}), one, two)[0], 2)
 
-    def test_the_first_week_allows_ten_a_day(self):
+    def send_in_tens(self, mail, paths):
+        for start in range(0, len(paths), 10):
+            self.assertEqual(self.send(mail, *paths[start:start + 10])[0], 0)
+
+    def test_a_fresh_ledger_takes_eleven_letters_on_day_one(self):
         mail = FakeMail({})
         paths = self.letters(11)
-        self.assertEqual(self.send(mail, *paths[:10])[0], 0)
-        code, _, err = self.send(mail, paths[10])
-        self.assertEqual(code, 5)
-        self.assertIn("10 of 10", err)
-        self.assertEqual(len(mail.sent), 10)
-        self.now += broker.DAY + 1
-        self.assertEqual(self.send(mail, paths[10])[0], 0)
+        self.send_in_tens(mail, paths)
         self.assertEqual(len(mail.sent), 11)
+        self.assertIn("11 of 50 letters used", self.ask(["send-status"], mail)[1])
+
+    def test_the_cap_is_a_flat_fifty_a_rolling_day(self):
+        mail = FakeMail({})
+        paths = self.letters(51)
+        self.send_in_tens(mail, paths[:50])
+        entries = len(self.ledger())
+        code, _, err = self.send(mail, paths[50])
+        self.assertEqual(code, 5)
+        self.assertIn("50 of 50", err)
+        self.assertEqual(len(mail.sent), 50)
+        self.assertEqual(len(self.ledger()), entries)
+        self.now += broker.DAY + 1
+        self.assertEqual(self.send(mail, paths[50])[0], 0)
+        self.assertEqual(len(mail.sent), 51)
 
     def test_over_the_cap_sends_none_of_the_batch(self):
         mail = FakeMail({})
-        paths = self.letters(12)
-        self.assertEqual(self.send(mail, *paths[:6])[0], 0)
-        code, _, err = self.send(mail, *paths[6:10], *paths[10:12])
+        paths = self.letters(51)
+        self.send_in_tens(mail, paths[:48])
+        code, _, err = self.send(mail, *paths[48:51])
         self.assertEqual(code, 5)
-        self.assertIn("6 of 10", err)
-        self.assertEqual(len(mail.sent), 6)
-        self.assertEqual(len(self.ledger()), 12)
+        self.assertIn("48 of 50", err)
+        self.assertEqual(len(mail.sent), 48)
+        self.assertEqual(len(self.ledger()), 96)
 
-    def test_after_a_week_the_steady_cap_applies_and_the_ceiling_holds(self):
+    def test_the_cap_is_the_same_after_a_week_with_no_ramp(self):
         mail = FakeMail({})
-        paths = self.letters(30)
-        self.assertEqual(self.send(mail, paths[0])[0], 0)
+        paths = self.letters(61)
+        self.send_in_tens(mail, paths[:10])
         self.now += 8 * broker.DAY
-        for start in (1, 11):
-            self.assertEqual(self.send(mail, *paths[start:start + 10])[0], 0)
-        self.assertEqual(self.send(mail, *paths[21:26])[0], 0)
-        self.assertEqual(self.send(mail, paths[26])[0], 5)
-        setattr(broker, "STEADY_CAP", 500)
-        self.assertEqual(broker.daily_cap(0, 10 * broker.DAY), broker.CAP_CEILING)
-        setattr(broker, "STEADY_CAP", 0)
-        self.assertEqual(broker.daily_cap(0, 10 * broker.DAY), 1)
+        self.send_in_tens(mail, paths[10:60])
+        self.assertEqual(self.send(mail, paths[60])[0], 5)
+        self.assertEqual(len(mail.sent), 60)
 
     def test_failed_attempts_count_and_a_failure_stops_the_batch(self):
         mail = FakeMail({})
@@ -827,7 +835,7 @@ class SendTest(unittest.TestCase):
         mail.fail_sends = False
         self.assertEqual(self.send(mail, paths[0])[0], 0)
         status = self.ask(["send-status"], mail)[1]
-        self.assertIn("2 of 10 letters used", status)
+        self.assertIn("2 of 50 letters used", status)
 
     def test_a_timed_out_send_is_logged_as_failed(self):
         def slow(argv, _text=None):
@@ -891,11 +899,11 @@ class SendTest(unittest.TestCase):
         mail = FakeMail({})
         code, out, _ = self.ask(["send-status"], mail)
         self.assertEqual(code, 0)
-        self.assertIn("0 of 10 letters used", out)
+        self.assertIn("0 of 50 letters used", out)
         self.assertIn("nothing has been sent yet", out)
         self.send(mail, self.letter())
         out = self.ask(["send-status"], mail)[1]
-        self.assertIn("1 of 10 letters used", out)
+        self.assertIn("1 of 50 letters used", out)
         self.assertIn("attempt", out)
         self.assertIn("sent | req-0123abcd-request.eml | to: privacy@broker.test", out)
         self.assertEqual(self.ask(["send-status", "x"], mail)[0], 2)
