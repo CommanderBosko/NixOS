@@ -25,9 +25,8 @@ secret); exactly one To, a bare address that is in the tool's brokers.json or
 more_brokers.json under $HERMES_MAIL_BROKER_DATA; no Cc, Bcc, Reply-To, Sender
 or Resent-* header; no attachment; and a req-XXXXXXXX reference in its subject
 or body. One bad letter refuses the whole call. A letter whose exact bytes were
-already sent is refused. At most 10 letters in any rolling 24 hours for the
-first week after the first send, then HERMES_MAIL_SEND_DAILY_CAP (default 25,
-never above 50); every attempt counts, delivered or not. The ledger of
+already sent is refused. At most SEND_CAP (50) letters in any rolling 24
+hours, from the first day; every attempt counts, delivered or not. The ledger of
 attempts (HERMES_MAIL_SEND_STATE) is outside the directory the container
 mounts, so it cannot be edited from there. Every attempt is journaled and
 answered line by line; send-status prints the ledger's tail and the count.
@@ -475,18 +474,12 @@ MAX_LETTER = 65536
 SEND_BUDGET = 45   # seconds into a call after which no new letter is started
 SEND_TIMEOUT = 30  # seconds one himalaya send may take
 DAY = 86400
-FIRST_WEEK = 7 * DAY
-FIRST_WEEK_CAP = 10
-CAP_CEILING = 50
+SEND_CAP = 50  # letters in any rolling 24 hours, from the first day: the one send guard
 BARRED = ("Cc", "Bcc", "Reply-To", "Sender", "Resent-From", "Resent-To",
           "Resent-Cc", "Resent-Bcc")
 LETTER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.eml")
 ADDRESS = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 REFERENCE = re.compile(r"req-[0-9a-f]{8}")
-try:
-    STEADY_CAP = int(os.environ.get("HERMES_MAIL_SEND_DAILY_CAP", "25"))
-except ValueError:
-    STEADY_CAP = 25
 SEND_FROM_FILE = os.environ.get("HERMES_MAIL_SEND_FROM", "")
 WORKSPACE = os.environ.get("HERMES_MAIL_WORKSPACE", "")
 OUTBOX = os.environ.get("HERMES_MAIL_OUTBOX", "")
@@ -647,13 +640,6 @@ def send_lock(name="lock", what="send"):
         os.close(fd)
 
 
-def daily_cap(started, now):
-    """Letters per rolling 24 hours: FIRST_WEEK_CAP for a week after the first send."""
-    if now - started < FIRST_WEEK:
-        return FIRST_WEEK_CAP
-    return max(1, min(STEADY_CAP, CAP_CEILING))
-
-
 def used_today(entries, now):
     return sum(1 for entry in entries
                if entry.get("what") == "attempt" and entry["ts"] > now - DAY)
@@ -705,7 +691,7 @@ def send(args, run):
         for letter in letters:
             if letter["sha"] in done:
                 raise ValueError("%s was already sent" % letter["name"])
-        limit = daily_cap(min([entry["ts"] for entry in entries] or [now]), now)
+        limit = SEND_CAP
         used = used_today(entries, now)
         if used + len(letters) > limit:
             raise OverCap("%d of %d letters used in the last 24 hours and %d more "
@@ -749,7 +735,7 @@ def send_status():
     """The ledger's tail and the count against the limit, for the agent to read."""
     entries = read_ledger()
     now = int(clock())
-    limit = daily_cap(min([entry["ts"] for entry in entries] or [now]), now)
+    limit = SEND_CAP
     lines = ["%d of %d letters used in the last 24 hours\n" % (used_today(entries, now), limit)]
     if not entries:
         lines.append("nothing has been sent yet\n")
