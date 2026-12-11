@@ -16,7 +16,7 @@ Use the `/interview` skill to pin down the real goal with me before starting wor
 
 ## Verification Plan
 
-Before you do any work, mention how you could verify the work with the `/verify` skill — state up front how you'll confirm each part actually works before calling it done. For changes to this repo that usually means a `nh os boot /home/bosko/NixOS --dry` (or `flake-check`) to prove the config still evaluates, plus whatever host-specific check applies (service status, journal logs, a rebuild on the affected host). Lay out the plan with the work, not after it.
+Before you do any work, state up front how you'll verify it — the checks you'll run and how you'll confirm each part actually works before calling it done. (`/verify` is a user-only slash command: never call it via the Skill tool, state the plan in prose.) A one-line plan is enough for a small, single-file change. For changes to this repo that usually means a `nh os boot /home/bosko/NixOS --dry` (or `flake-check`) to prove the config still evaluates, plus whatever host-specific check applies (service status, journal logs, a rebuild on the affected host). Lay out the plan with the work, not after it.
 
 ## Parallelize with Sub-Agents
 

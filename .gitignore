@@ -20,3 +20,6 @@ dotfiles/bosko/claude/knowledge/raw/
 # Claude Code per-machine state — never shared (settings.json IS tracked).
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
+
+# Python bytecode (e.g. from running hosts/gaming/hermes-mail-broker.test.py)
+__pycache__/
