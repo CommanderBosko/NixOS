@@ -1,9 +1,8 @@
 { hostsData, pkgs, ... }:
 
 # Hermes on gaming, the only host that runs it (the other desktops reach it through
-# herdr): its skills for services only this host runs, the sandbox and mail
-# broker around its tools, and the FamDash MCP server. The skills merge into modules/hermes-agent.nix's
-# hermesHomeFiles and are rewritten on every rebuild, so Hermes can't drift them.
+# herdr): the sandbox and mail broker around its tools, and the FamDash MCP server.
+# Hermes owns its skills; the repo deploys none, so nothing here rewrites them.
 let
   # The one way Hermes calls the Jellyfin, Immich, Pinchflat and Pi-hole APIs.
   # Credentials come from Hermes's env (secrets/hermes.yaml: JELLYFIN_API_KEY,
@@ -29,13 +28,4 @@ in
   hermesSandbox.packages = [ homelabApi ];
 
   environment.systemPackages = [ homelabApi ];
-
-  home-manager.users.bosko.services.hermes-agent.hermesHomeFiles = {
-    # How to use the user's Proton mail (hosts/gaming/proton-mail.nix).
-    "skills/email/proton-mail/SKILL.md" = ./hermes-proton-mail-skill.md;
-    # Read-only view of the monitoring stack (hosts/gaming/monitoring.nix).
-    "skills/monitoring/homelab-monitoring/SKILL.md" = ./hermes-monitoring-skill.md;
-    # Jellyfin, Immich, Pinchflat and Pi-hole APIs, through hermes-homelab-api.
-    "skills/homelab/homelab-apis/SKILL.md" = ./hermes-homelab-apis-skill.md;
-  };
 }

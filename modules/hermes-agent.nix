@@ -25,7 +25,7 @@
 # uid ("unsafe_control_path"). CLI-only: no gateway.enable, since `hermes`
 # spawns its own gateway on demand and exits it when idle.
 #
-# Gaming's additions (skills, the podman sandbox, the mail broker) are in
+# Gaming's additions (the podman sandbox, the mail broker) are in
 # hosts/gaming/hermes-agent.nix and merge into hermesHomeFiles.
 let
   memoryCheck = pkgs.writers.writePython3Bin "hermes-memory-check" {
