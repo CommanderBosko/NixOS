@@ -35,8 +35,17 @@
     # Nix-Flatpaks
     nix-flatpak.url = "github:gmodena/nix-flatpak/?ref=latest";
 
-    # FinanceGuru — personal finance desktop app
-    financeguru.url = "github:CommanderBosko/FinanceGuru";
+    # FinanceGuru — personal finance desktop app. Follows the system nixpkgs so
+    # the app's PySide6/Qt always matches the Qt of the system's qt6ct theme
+    # plugin (modules/dms-shell.nix): Qt refuses to load a platform-theme plugin
+    # built for a newer minor than its own, and with its own older nixpkgs the app
+    # silently lost dark mode once the system moved from Qt 6.11 to 6.12 (the
+    # 2026-11-14 lock). FinanceGuru's flake uses the default python3 so this stays
+    # binary-cached.
+    financeguru = {
+      url = "github:CommanderBosko/FinanceGuru";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
 
     # sops-nix — encrypted secrets committed in-repo (login password hashes,
     # API tokens, service secrets). Lets the repo be public without leaking secrets.
