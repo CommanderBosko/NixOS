@@ -36,7 +36,8 @@
       "Bash(/home/bosko/NixOS/.claude/skills/ship-nix-change/scripts/plan-checks.sh *)",
       "Bash(/home/bosko/NixOS/.claude/skills/fleet-status/scripts/fleet-status.sh)",
       "Bash(/home/bosko/NixOS/.claude/lib/show-pin-state.sh *)",
-      "Bash(systemctl list-timers *)"
+      "Bash(systemctl list-timers *)",
+      "Bash(bash dotfiles/bosko/claude/skills/lib/scope-since-last-run.sh *)"
     ]
   },
   "hooks": {
