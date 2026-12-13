@@ -4,6 +4,35 @@ _Older entries are in [session-summary-archive.md](session-summary-archive.md)._
 
 ---
 
+## Session: 2026-12-13 (session 170) — flat 50 mail cap, Hermes skills handed back, README summary, `deploy-state`
+
+**Focus**: A close over about ten conversations since session 169, written by the `manager` delegate from their transcripts, `deploy-state` and git (it did not take part in them): the mail send cap lost its ramp, the repo stopped pinning Hermes's skills, the README became a short summary, and the improve-system sweep added a `deploy-state` skill.
+
+### What changed (and why)
+- **Mail cap (#224):** one cap of 50 letters per rolling 24 h replaces the first-week ramp of 10, then 25; the user answered that no ramp was wanted. Live on gaming in gen 557 (`ff614ee`).
+- **Hermes's skills handed back (#226):** a proposal to fix duplicate and stale mail skills was declined, three of its claims false (the repo deploys only `proton-mail`, `homelab-monitoring` and `homelab-apis`; synced skills survive rebuilds; the `*.rollback-broken` directories are not the repo's). The user's follow-up led to dropping those three repo copies: the broker enforces every limit in code, so a drifting skill costs Hermes a refused call. A second proposal, a Chromium in the sandbox for the 13 form-only data brokers, was declined (host-network container, untrusted pages beside the mail socket); no PR for either.
+- **README (#227):** cut from 219 lines to a 36-line summary; `session-closer` STEP 5 and its template now edit the README only when the project's shape changed and never add Recent Changes, build steps or live state.
+- **improve-system (#228):** new `deploy-state` skill, `plan-checks.sh` adds `deep-eval-check` for another host's files, 5 read-only allow entries, a `git-commit` stdin gotcha, 16 stale-fact fixes; the Discord step was not sent.
+- **Also:** #225 (`__pycache__/` ignored, the `/verify` wording in the Verification Plan rule), the session 169 close #223 landed, the stale remote branch `improve-system/weekly-2026-12-06` deleted, and a Path of Exile 2 lag traced to the Proton tunnel (10-20% loss through it, 0% without; no repo change).
+
+### Decisions
+- This close followed the repo's `session-closer` STEP 5, not the installed copy, which is the pre-#227 text until gaming rebuilds; the README was left alone (README unchanged).
+- The close PR is left open: the delegate cannot ask the merge question and does not merge its own PR, so landing it is the user's `/land-prs`.
+- Corrected two wrong facts in the state files by checking live state: natalie-laptop runs `54dbac4` (#219 merge), so it was not missing #212-#219; `hosts/gaming/__pycache__/` and the remote branch are gone.
+
+### Issues / surprises
+- The installed `session-closer` would have rebuilt the README the user just cut (its template still lists Current Status, Features, Getting Started, Recent Changes, Roadmap) and still says `git commit -F -`, which fails in a REPL-only session; both are fixed in the repo copy or noted, and live after the next gaming rebuild.
+- #226's first commit message says a rebuild removes the symlinks; it does not (Hermes's module copies files and never deletes). It stays in history; the PR body corrects it.
+
+### Next session
+- The user's own checks: rebuild gaming (Claude-skill changes go live; then `deploy-state` reads LIVE); the Sent folder and replies for the 10 letters of 12-10 and a new Hermes session; a Proton server or `novpn-run` for Path of Exile 2; later laptop and natalie-laptop rebuilds; famdash `deploy-pi-host` for the 12-10 bump.
+
+**Commits**: `a0579b0..ee7ab8c` (9 non-merge commits, none from this close's own conversation)
+
+Secret-scan: clean (tree + 2,317 commits, all 6 `secrets/*.yaml` encrypted); public-repo-guard SAFE, 0 genuine, baseline unchanged.
+
+---
+
 ## Session: 2026-12-10 (session 169) — Hermes's mail broker grows send, trash and folders; 12-10 bump; bootvine
 
 **Focus**: A close over about eleven unclosed conversations since session 168 (I only read their transcripts and checked live state): the `/hermes-inbox` proposals turned the read-only mail broker into a bounded actor, the 12-10 flake bump landed, and bootvine went onto the desktops.
@@ -117,33 +146,6 @@ Secret-scan: clean (tree + 2,239 commits, all 6 `secrets/*.yaml` encrypted).
 **Commits**: `e0adba9..38dbda4` (16 commits plus 6 merges)
 
 Secret-scan: clean (tree + 2,222 commits, all 6 `secrets/*.yaml` encrypted).
-
----
-
-## Session: 2026-12-03 (session 165) — Hermes follows OpenRouter's rolling DeepSeek Flash alias
-
-**Focus**: The user asked whether Hermes can use the latest DeepSeek Flash declaratively instead of a frozen version; make the change, apply it on gaming and land it.
-
-### What changed (and why)
-- **`modules/hermes-agent.nix` (#182, `d886ff8`, merge `f2f8a8b`):** `default` is now `~deepseek/deepseek-flash-latest`, OpenRouter's rolling alias (v4.1-flash-1017 today), replacing `deepseek/deepseek-v4-flash`, a frozen April snapshot three Flash releases behind. The header comment says the alias is unbenchmarked and the `~` id was unverified at the switch.
-- **Applied and smoke-tested:** dry-run on gaming was clean (14 derivations of config churn, `switch` recommended); the user switched from the PR branch (gen 532, 08:15 EST), then `hermes -z "Reply with exactly one word: pong"` returned `pong` in about 6 s and the live `~/.hermes/config.yaml` shows the alias. Merged after that with CI already green, merged tree equal to the branch.
-- **Price read, not measured:** input $0.02 vs $0.09 per M, cached input about 18x cheaper, output $0.20 vs $0.18; the cheapest provider serves fp4 weights where the old model's endpoints were fp8.
-
-### Decisions
-- Take the rolling alias knowingly: the model, and the bill, can now change with no commit. The user judged it "unlikely to be worse" and skipped the roughly 41-minute, $0.25 quick-slice benchmark; the 88.5 competency score covers only the old snapshot.
-- `~deepseek/deepseek-flash-latest`, not `~deepseek/deepseek-v4-flash-latest`, which is stuck at 0731.
-
-### Issues / surprises
-- `hermes -z` printed "install out of sync (node/npm/pnpm not installed or outdated)", the same warning `hermes mcp list` already showed (session 149); not diagnosed.
-- gaming's booted generation is 531 now (529 at the last close), so it rebooted since; most likely the nightly shutdown, uptime was not read.
-- The smoke test was a plain chat call: no tool task, memory save or cron has run on the alias.
-
-### Next session
-- Run a real Hermes tool task and a memory save on the alias, and read OpenRouter's activity page for cost after a few days; benchmark with `remote-run.sh` only if behavior looks worse. laptop and natalie-laptop get the alias on their next rebuild. Carried-over items are in `project-state.md`.
-
-**Commits**: `9175de6..f2f8a8b` (1 commit plus its merge)
-
-Secret-scan: clean (tree + 2,198 commits, all 5 `secrets/*.yaml` encrypted).
 
 ---
 
