@@ -64,3 +64,4 @@ again to confirm.
 ## Gotchas
 
 - **Script paths:** use the absolute path from this skill's Base directory line, never a bare `scripts/...` — see `~/.claude/skills/lib/script-paths.md`.
+- **No stdin when Bash is only reachable through `REPL`'s `$`:** Step 5's heredoc form never reaches the script, so `git-commit.sh commit <files>` (and a bare `git commit -F -`) aborts with `Aborting commit due to empty commit message` — seen six times across five sessions, 2026-12-07 to 12-13. Write the message to a scratchpad file and redirect it in: `git-commit.sh commit <files> < /abs/path/msg.txt` (verified working), or `git commit -F /abs/path/msg.txt -- <files>`.
