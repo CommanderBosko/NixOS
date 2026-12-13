@@ -12,7 +12,7 @@ Orchestrate a new skill end to end: draft it, prove it works, commit it, and (wi
 
 If the conversation already has a concrete skill idea (goal, name, scope, steps established), skip straight to Step 2 and pass that spec through — don't re-interview.
 
-Otherwise, invoke the `skill-suggestion` skill and run **only its Step 4** (mine the conversation and, if nothing recent stands out, past transcripts; rank the candidates; propose them and get the user's pick via AskUserQuestion). Do **not** let it reach its Step 5: this skill's Step 2 is the single build, so `skill-suggestion` must not build a second copy.
+Otherwise, invoke the `skill-suggestion` skill and run **only its Steps 1–4** (gather the review window, mine the conversation and, if nothing recent stands out, past transcripts; rank the candidates; propose them and get the user's pick via AskUserQuestion). Do **not** let it reach its Step 5: this skill's Step 2 is the single build, so `skill-suggestion` must not build a second copy.
 
 ## Step 2 — Build it
 

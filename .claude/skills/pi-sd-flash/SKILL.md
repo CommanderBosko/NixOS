@@ -21,7 +21,7 @@ Parse from the request: the **host** name (an alias or key from `.claude/hosts.j
 ## Steps
 
 1. **Resolve the host and its key state.**
-   - The config must evaluate: `bash -c 'source /home/bosko/NixOS/.claude/lib/pi-host.sh; pi_load "$0" "$1"; nix eval --raw "$(pi_flake_ref image).drvPath"' <host> [<ip>]` (run it through `bash -c`: the helper's `pi_die` exits the shell that sourced it). If it fails because the host is not in the flake, stop and point at `new-host`; check that the host config carries the `expand-root-partition` override (`grep -n expand-root-partition hosts/<host>/*.nix`, see `references/first-boot-and-dd.md`).
+   - The config must evaluate: `bash -c 'source /home/bosko/NixOS/.claude/lib/pi-host.sh; pi_load "$0" "$1"; nix eval --raw "$(pi_flake_ref image).drvPath"' <host> [<ip>]` (run it through `bash -c`: the helper's `pi_die` exits the shell that sourced it). If it fails because the host is not in the flake, stop and point at `new-host`; check that the host config imports `modules/pi-sd-image.nix`, which carries the `expand-root-partition` override (`grep -n pi-sd-image hosts/<host>/configuration.nix`, see `references/first-boot-and-dd.md`).
    - Key state: `.claude/skills/pi-sd-flash/scripts/gen-host-key.sh <host> --check`. No key yet: run it without a flag (offline, unprivileged), then register the recipient, `sops updatekeys` and `git add` per `references/sops-bootstrap.md` **before building**. Key exists: `--show` and confirm it reports `registered in .sops.yaml: YES`.
 2. **Build the image** on gaming: `.claude/skills/pi-sd-flash/scripts/build-image.sh <host> [--ip IP]` (try `--dry-run` first if unsure). It is a long emulated build: run it in the background and wait. Capture the `IMAGE: <path>` line. If this machine is not gaming it refuses; do not build elsewhere and never on the Pi.
 3. **Choose the route.** Ask with AskUserQuestion (`references/routes.md` has each route in full): **A** reader/stick on gaming (recommended first when `lsblk` on gaming already shows removable media), **B** flash from another machine with a reader via `stage-remote.sh` (natalie-laptop has worked), **C** USB-stick boot, which needs the old Pi's EEPROM boot order changed first. Then have the user plug the media in and confirm the device from `lsblk` on the machine that holds it (model + size; an empty reader slot is size 0). Ask which `tailscaled.state` to seed, if any.
@@ -38,7 +38,7 @@ Parse from the request: the **host** name (an alias or key from `.claude/hosts.j
 - `build-image.sh` leaves no GC root; flash soon or copy the image somewhere permanent.
 - dd with `conv=fsync` prints ~1.4 GB/s then goes silent for minutes while the real flush runs; that is normal. A halted Pi 4 keeps blinking; unplugging is safe once it stops answering ping.
 - Keys and state live in `~/pi-backups/<host>/` (0700, outside the repo). The scripts take file paths and never print key material, and nothing from there goes into the repo or the Nix store.
-- The sd-image `expand-root-partition` unit fails on first boot (padded lsblk output) unless the host config carries the `lib.mkForce` override.
+- The sd-image `expand-root-partition` unit fails on first boot (padded lsblk output) unless the host imports `modules/pi-sd-image.nix`, which carries the `lib.mkForce` override.
 - `flash-pi-media.sh`'s write path cannot be run without real media; its tests cover validation and refusals only.
 
 ## Scripts

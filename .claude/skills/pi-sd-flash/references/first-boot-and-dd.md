@@ -38,16 +38,12 @@ nixpkgs' sd-image runs a unit, `expand-root-partition`, on first boot to grow pa
 to fill the card. With util-linux 2.42 `lsblk` pads its MAJ:MIN column, so the partition
 number is read as `'2  '` and `sfdisk` aborts with "failed to parse partition number".
 The unit only runs while `/nix-path-registration` exists (first boot), so the failure is
-easy to miss and the fix has not been proven at runtime.
+easy to miss. The fix is verified on real hardware: pi-hole's first boot (2026-11-27) grew the root partition with it and needed no manual step.
 
-- Fix: `hosts/famdash/configuration.nix` replaces the unit's script with a
+- Fix: `modules/pi-sd-image.nix` (the shared Pi base) replaces the unit's script with a
   `lib.mkForce`d copy that strips whitespace (`tr -d '[:space:]'`) before parsing. **Every
-  Pi host config that imports the sd-image module needs the same override**, including
-  pi-hole's. Check with `grep -n expand-root-partition hosts/<host>/*.nix` before building.
-- Deferred cleanup: when the second Pi host is added, extract the override into a shared
-  `modules/pi-sd-image.nix` and confirm the famdash toplevel's outPath is unchanged
-  (`nix eval --raw "$(pi_flake_ref toplevel).outPath"` before and after) so the live Pi
-  does not get a pointless rebuild.
+  Pi host config must import that module** (famdash and pi-hole both do). Check with
+  `grep -n pi-sd-image hosts/<host>/configuration.nix` before building.
 - Manual fix on a Pi that booted with a small root (`/dev/X` is the whole device, e.g.
   `/dev/mmcblk0` or `/dev/sda`; partition 2 is `/dev/Xp2` when the name ends in a digit,
   else `/dev/X2`):

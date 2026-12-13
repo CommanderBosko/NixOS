@@ -35,7 +35,7 @@ free-form prose or a typed-`YES` match for this gate. State clearly:
 - Which generation is currently active
 - Which generation will become active after rollback
 - That this takes effect immediately (no reboot needed)
-- That rollback is reversible by running `/rollback` again or by rebuilding
+- That it can be undone by re-activating the generation that is active now (`nh os rollback --to N`, N shown above); running `/rollback` again goes one generation further back, not forward, and rebuilding also works
 
 Do not proceed until the user picks **Roll back to gen N**.
 

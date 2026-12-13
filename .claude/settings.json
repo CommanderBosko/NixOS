@@ -31,7 +31,12 @@
       "Bash(systemctl status *)",
       "Bash(systemctl list-units *)",
       "Bash(/home/bosko/.claude/skills/land-prs/scripts/pr-chain.sh *)",
-      "mcp__tailscale__tailscale_list_devices"
+      "mcp__tailscale__tailscale_list_devices",
+      "Bash(/home/bosko/NixOS/.claude/skills/ship-nix-change/scripts/plan-checks.sh)",
+      "Bash(/home/bosko/NixOS/.claude/skills/ship-nix-change/scripts/plan-checks.sh *)",
+      "Bash(/home/bosko/NixOS/.claude/skills/fleet-status/scripts/fleet-status.sh)",
+      "Bash(/home/bosko/NixOS/.claude/lib/show-pin-state.sh *)",
+      "Bash(systemctl list-timers *)"
     ]
   },
   "hooks": {

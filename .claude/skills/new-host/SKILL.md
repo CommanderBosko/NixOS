@@ -41,7 +41,7 @@ Ask the user the following questions. Batch them into a single message. Do not p
 
 5. **GPU** — Only if type is `desktop`. One of: `nvidia` (import `nvidia.nix`), `amd` (import `amd.nix`), `both` (import both), or `none`. Most machines use one or none. If the user did not already state the GPU, present this pick via the **AskUserQuestion tool** with four options (`nvidia`, `amd`, `both`, `none`) rather than free-form prose; skip the question if the user already supplied it.
 
-6. **State version** — Default `25.11`. Only ask if the user wants to override it.
+6. **State version** — Default to the NixOS release being installed (the newest installs, famdash and pi-hole, use `26.11`; check with `git grep -h stateVersion hosts/*/configuration.nix`). It is frozen at install time and is never bumped later, so say which value you will write and let the user override it; do not assume `25.11` (the oldest hosts, gaming and laptop).
 
 ## Step 2 — Determine file paths
 
@@ -80,8 +80,8 @@ Substitutions when filling a template:
   below). Leaving that placeholder unsubstituted would commit the literal string instead
   of the real hostname into a file that's otherwise correct as a stub.
 - Replace `<current-nixos-release>` (in `environment.nix`/`configuration.nix`'s
-  `system.stateVersion` line) with the state version gathered in Step 1 Q6 (default
-  `25.11`). Never leave the literal placeholder in the written file (background:
+  `system.stateVersion` line) with the state version gathered in Step 1 Q6 (default: the
+  release being installed, see Q6). Never leave the literal placeholder in the written file (background:
   `references/history.md`).
 - **`server` type only:** replace `<pihole-ip>` (in `assets/server/networking.nix`'s
   `nameservers` list) with pi-hole's current LAN IP, read live at fill time via

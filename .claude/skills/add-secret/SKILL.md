@@ -36,9 +36,9 @@ Ask, in one message:
    - **All hosts** → `secrets/common.yaml`.
    - **Desktop hosts only** → `secrets/desktop.yaml`.
    - **One specific host** → `secrets/hosts/<host>.yaml`.
-   - **An existing non-host grouping** (e.g. `secrets/hermes.yaml`) → check `.sops.yaml`'s
-     existing `creation_rule`s live for the matching file; it's already covered (Step 2).
-   - **A new grouping** → a new file; you'll add a `creation_rule` for it (Step 2).
+   - **Another grouping** → an existing non-host file (e.g. `secrets/hermes.yaml`): check `.sops.yaml`'s
+     existing `creation_rule`s live for the matching file, it's already covered (Step 2); or a
+     new file, for which you'll add a `creation_rule` (Step 2).
 3. **New or existing?** Adding a key, or changing an existing one. Present this as a
    pick-one (new key / edit existing) via the **AskUserQuestion tool** if unclear.
 
@@ -112,7 +112,7 @@ via `!`**: it needs a real TTY, and the secret you type into the editor is then 
 anywhere near the session:
 
 ```
-.claude/skills/add-secret/scripts/sops-secret.sh edit /home/bosko/NixOS/secrets/common.yaml
+/home/bosko/NixOS/.claude/skills/add-secret/scripts/sops-secret.sh edit /home/bosko/NixOS/secrets/common.yaml
 ```
 
 `sops-secret.sh`'s `set`/`create` modes take the value as a **file path**, not an inline
