@@ -25,7 +25,7 @@ Paths: every script is given by absolute path, so the commands work from any dir
   cannot read it: that is why steps 1 and 5 are root scripts the user runs.
 
 The pi-hole run differs (DNS, Teleporter export, FTL): see dns-appliance.md. That
-migration has not started.
+migration was done on 2026-11-27.
 
 ## Step 0 - Preflight and the downtime window
 

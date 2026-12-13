@@ -14,7 +14,11 @@
 #                            file that is LOCAL and that flake.nix never
 #                            references (no host imports it); skipped if the
 #                            file was deleted
-#   - nothing extra          otherwise (host-local files only)
+#   - deep-eval-check <host> else, for each OTHER host (not this machine) whose own
+#                            hosts/<host>/ files changed: nh os boot --dry evaluates only
+#                            the local host, so a change to another host's files would
+#                            otherwise be verified by nothing
+#   - nothing extra          otherwise (files for this machine's own host only)
 #
 # Usage:
 #   plan-checks.sh [RANGE]
@@ -68,6 +72,7 @@ fi
 
 shared=()
 de=()
+other=()
 
 echo "== changed files ($source_desc) =="
 for f in "${FILES[@]}"; do
@@ -87,6 +92,13 @@ for f in "${FILES[@]}"; do
       note="  (deleted DE module, nothing to smoke-check)"
     fi
   fi
+  if [[ "$f" == hosts/*/* ]]; then
+    h="${f#hosts/}"; h="${h%%/*}"
+    if [ "$h" != "$(hostname)" ]; then
+      case " ${other[*]:-} " in *" $h "*) ;; *) other+=("$h") ;; esac
+      note="  (host $h is not this machine: the dry-run does not evaluate it)"
+    fi
+  fi
   printf 'LOCAL   %s%s\n' "$f" "$note"
 done
 
@@ -94,8 +106,15 @@ echo "== required checks (in order) =="
 echo "nixos-dry-run"
 if [ "${#shared[@]}" -gt 0 ]; then
   echo "shared-module-check"
-elif [ "${#de[@]}" -gt 0 ]; then
-  for m in "${de[@]}"; do
-    echo "de-smoke-check $m"
-  done
+else
+  if [ "${#de[@]}" -gt 0 ]; then
+    for m in "${de[@]}"; do
+      echo "de-smoke-check $m"
+    done
+  fi
+  if [ "${#other[@]}" -gt 0 ]; then
+    for h in "${other[@]}"; do
+      echo "deep-eval-check $h"
+    done
+  fi
 fi

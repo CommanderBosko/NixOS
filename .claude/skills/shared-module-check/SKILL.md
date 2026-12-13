@@ -42,7 +42,7 @@ It reads `flake.nix` live and prints `SHARED: <reason>` or `LOCAL` — never har
 bash /home/bosko/NixOS/.claude/skills/deep-eval-check/scripts/deep-eval-check.sh
 ```
 
-This deep-evaluates the full build graph of every host in `.flakeHosts` — not just a shallow "is it a derivation" check.
+This deep-evaluates the full build graph of every host in `.flakeHosts` — not just a shallow "is it a derivation" check. Run it with the Bash tool's `timeout` set to 600000: the 120000 ms default is too short for every host (`deep-eval-check` itself says to allow 300000).
 
 ### 4. Report per-host PASS/FAIL
 
@@ -50,7 +50,7 @@ Same convention as `deep-eval-check`: PASS with the `.drv` path, or FAIL with th
 
 ### 5. On any FAIL, check for a channel/arch availability gap first
 
-All three hosts currently track the same `nixpkgs-unstable` on `x86_64-linux`, so a failure on one host that the others pass is normally a host-specific module or option problem, not an availability gap. A gap only exists if some host is on a different channel or architecture again (the original case, from when a stable-channel `aarch64-linux` host was in the fleet, is in `references/incidents.md`): a package or option that only exists on the newer channel breaks that host specifically, and nowhere else.
+All hosts track the same `nixpkgs-unstable`, but not the same architecture: gaming, laptop and natalie-laptop are `x86_64-linux`, famdash and pi-hole are `aarch64-linux` (read `system` per host in `flake.nix`). A failure on one host that the others pass is therefore either a host-specific module or option problem, or an availability gap: a package that exists on x86_64 but is unsupported on aarch64 (it can surface as an unsupported-platform error, not only `undefined variable`). A channel gap is also possible if some host is on a different channel again (the original case, from when a stable-channel `aarch64-linux` host was in the fleet, is in `references/incidents.md`). Either way the package or option that is missing on one platform or channel breaks that host specifically, and nowhere else.
 
 If the error is `undefined variable '<pkg>'` (or similarly, a missing attribute) on a single host that sits on a different channel or architecture from the passing hosts — this is almost certainly the availability gap, not a real bug. The fix: gate the reference on the package's actual existence rather than hardcoding it:
 

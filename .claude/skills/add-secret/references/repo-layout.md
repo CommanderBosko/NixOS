@@ -12,6 +12,9 @@
   these in a desktop-only module (`modules/claude-mcp.nix` is the example) rather than a
   `commonModules` file, so a headless host added later doesn't try to decrypt a file it
   can't read and fail activation.
+- **`secrets/hermes.yaml`** — the home-network credentials Hermes may use (merged into `~/.hermes/.env`),
+  encrypted to **admin + gaming, laptop, natalie-laptop**; only gaming reads it. Everything in it is
+  visible to Hermes and, if it echoes a value, to its model provider, so put only what Hermes needs here.
 - **`secrets/hosts/<host>.yaml`** — per-host secrets, encrypted to **admin + that host
   only**. Don't assume a fixed key set — per-host secrets live in
   `secrets/hosts/<host>.yaml` and the key list differs per host and changes over time, so

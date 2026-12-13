@@ -19,7 +19,7 @@ Run the scan script — a fixed sequence of read-only commands:
 /home/bosko/.claude/skills/host-health-scan/scripts/health-scan.sh
 ```
 
-(Use the absolute path — see `~/.claude/skills/lib/script-paths.md`. Before the first rebuild after this skill was added, run it from the repo copy: `dotfiles/bosko/claude/skills/host-health-scan/scripts/health-scan.sh`.)
+(Use the absolute path — see `~/.claude/skills/lib/script-paths.md`.)
 
 ### 2. Interpret
 

@@ -9,11 +9,11 @@ Chain the right verification skill(s) for whatever changed, then hand off to `co
 
 ## Why this exists
 
-Shipping a NixOS config edit always needs the same shape of check-then-commit sequence, but which extra check applies depends on *what* changed — a host-local file only needs a local dry-run, a shared file needs the full 4-host sweep, an unwired DE module needs `de-smoke-check` instead. Reassembling this by hand each time is error-prone: one past session skipped the dry-run step entirely before committing. This skill makes the right chain automatic instead of re-derived from memory every time.
+Shipping a NixOS config edit always needs the same shape of check-then-commit sequence, but which extra check applies depends on *what* changed — a file for this machine's own host only needs a local dry-run, a file for another host needs `deep-eval-check <host>` (the dry-run evaluates only the local host), a shared file needs the full all-hosts sweep, an unwired DE module needs `de-smoke-check` instead. Reassembling this by hand each time is error-prone: one past session skipped the dry-run step entirely before committing. This skill makes the right chain automatic instead of re-derived from memory every time.
 
 ## Arguments
 
-None — it operates on the current git diff/staged changes, not a user-supplied target.
+None required — it operates on the current git diff/staged changes, not a user-supplied target. Optionally a git range (e.g. `HEAD~3..HEAD`) to plan for already-committed changes; it is passed straight to `scripts/plan-checks.sh`.
 
 ## Steps
 
@@ -36,9 +36,10 @@ Invoke the `nixos-dry-run` skill. This is the mandatory first check regardless o
 
 Invoke each check step 1's `required checks` block lists after `nixos-dry-run`. The script classifies every file through `.claude/lib/classify-shared-file.sh` (reads `flake.nix` live) — don't re-derive this by hand (a hand-rolled check against just `commonModules`/`desktopModules` misses a module wired directly into 2+ hosts' own per-host lists, e.g. a DE module). What it lists:
 
-- **`shared-module-check`** — any file classified `SHARED`. That skill re-resolves the changed-file impact itself (via the same classifier) and runs the full 4-host deep-eval sweep.
+- **`shared-module-check`** — any file classified `SHARED`. That skill re-resolves the changed-file impact itself (via the same classifier) and runs the full all-hosts deep-eval sweep.
 - **`de-smoke-check <name>`** — otherwise, one per changed `modules/desktop-environments/` module that no host currently imports.
-- **Nothing extra** — only genuinely host-local files changed (e.g. `hosts/<host>/*`); the step 2 dry-run already covers it.
+- **`deep-eval-check <host>`** — otherwise, one per other host whose own `hosts/<host>/` files changed (e.g. a `hosts/pi-hole/*` edit made from gaming). `nixos-dry-run` evaluates only the machine it runs on, so without this the change would be verified by nothing.
+- **Nothing extra** — only files for this machine's own host changed (e.g. `hosts/gaming/*` on gaming); the step 2 dry-run already covers it.
 
 If step 3 invokes a check and it fails, **stop immediately** and report the failure verbatim (per that skill's own reporting convention, including per-host PASS/FAIL where applicable) — do not commit anything.
 
@@ -49,7 +50,7 @@ Once every check that applies has passed, invoke the `commit-and-push` skill to 
 ### 5. Report
 
 Summarize:
-- Which checks ran (dry-run always; plus `shared-module-check` or `de-smoke-check` if triggered) and their result
+- Which checks ran (dry-run always; plus `shared-module-check`, `de-smoke-check` or `deep-eval-check <host>` if triggered) and their result
 - Per-host PASS/FAIL if `shared-module-check` ran
 - `commit-and-push`'s own report (commit message used, push result — commits pushed, branch, remote)
 

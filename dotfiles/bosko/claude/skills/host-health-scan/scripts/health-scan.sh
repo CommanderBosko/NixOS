@@ -42,7 +42,7 @@ if have smartctl; then
     echo "--- $dev ---"
     sudo -n smartctl -H -A "$dev" 2>&1 \
       | grep -E -i 'overall-health|SMART Health Status|Critical Warning|Temperature:|Available Spare|Percentage Used|Data Units|Power Cycles|Power On Hours|Unsafe Shutdowns|Media and Data|Error Information|permission|password|not permitted|sudo' \
-      || echo "(no SMART output — sudo -n likely denied; run: ! sudo smartctl -H -A $dev)"
+      || echo "(no SMART output — sudo -n likely denied; hand the user: ssh -t bosko@$(hostname) \"sudo smartctl -H -A $dev\" as a plain block, never as a ! command)"
   done
 else
   echo "smartctl not installed"
