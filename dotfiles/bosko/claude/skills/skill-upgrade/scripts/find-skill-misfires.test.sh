@@ -13,7 +13,7 @@ export HOME="$TMP/home"
 PROJ="$TMP/proj"
 SLUG="$(echo "$PROJ" | sed 's#/#-#g')"
 TDIR="$HOME/.claude/projects/$SLUG"
-mkdir -p "$TDIR" "$HOME/.claude/skills/alpha" "$HOME/.claude/skills/beta" "$PROJ"
+mkdir -p "$TDIR" "$HOME/.claude/skills/alpha" "$HOME/.claude/skills/beta" "$PROJ" "$PROJ/dotfiles/bosko/claude/skills/gamma"
 # find-skill-misfires.sh sources its lib dir relative to itself, so run the real one.
 
 python3 -I - "$TDIR/t.jsonl" <<'EOF'
@@ -68,6 +68,10 @@ failing_bash("case6")
 # 7. built-in command that is not a skill and no prior skill -> still the old skill, never 'compact'
 slash("model")
 failing_bash("case7")
+# 8. repo-managed global skill under dotfiles/*/claude/skills (not yet rebuilt,
+# so no ~/.claude/skills symlink exists) must still be recognized as a roster skill
+slash("gamma")
+failing_bash("case8")
 
 with open(sys.argv[1], "w") as f:
     for o in out:
@@ -97,6 +101,7 @@ check "/clear resets attribution" "skill=None tool=Bash input={'command': 'case4
 check "slash-invoked roster skill is attributed" "skill=beta tool=Bash input={'command': 'case5'}"
 check "built-in /compact does not replace the active skill" "skill=beta tool=Bash input={'command': 'case6'}"
 check "built-in /model does not replace the active skill" "skill=beta tool=Bash input={'command': 'case7'}"
+check "dotfiles-tier repo-managed skill (no symlink yet) is attributed" "skill=gamma tool=Bash input={'command': 'case8'}"
 
 for bad in "skill=clear" "skill=compact" "skill=model"; do
   if grep -qF -- "$bad" <<<"$OUT"; then
