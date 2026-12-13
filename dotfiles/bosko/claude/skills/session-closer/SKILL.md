@@ -11,8 +11,8 @@ changed and when; this skill captures what git can't: **why** a change was made,
 live vs. pending vs. broken**, and **what's blocked**. It also keeps the state files
 honest so they don't quietly drift out of date.
 
-Bias your effort accordingly: `project-state.md` and `README.md` are the files that
-actually get re-read to prime context, so they get the care. `session-summary.md` is a
+Bias your effort accordingly: `project-state.md` is the file that actually gets re-read to
+prime context, so it gets the care. `README.md` is a short public summary and rarely changes. `session-summary.md` is a
 human-facing narrative log — keep its entries short, and rotate old ones out. For things
 *you* (Claude) need to recall next session, prefer the **memory system** over the prose
 log (see Memory below).
@@ -164,33 +164,28 @@ Run it **after** prepending the new entry. Stage the archive file in Step 6 if i
 
 ---
 
-## STEP 5 — Update `README.md`
+## STEP 5 — Check `README.md`
 
-Refresh (or create) the project `README.md` so it matches the current codebase —
-professional, accurate (no aspirational features), well-structured. This is a real
-deliverable, especially for a public repo. Preserve existing sections that are still
-accurate — only update what changed.
+The README is a short public summary: what the project is, how it fits together, and a few
+lines of status. It is not a changelog or a how-to. `Read` it fresh, then edit it **only if
+this session changed something it states** (a host or major component added or removed, the
+overall shape changed). Most closes change nothing: leave it alone and say "README unchanged"
+in the report.
 
-Two sections are deliberately kept short, because a README that accretes a session log
-stops being read:
+Never add to it:
 
-- **Current Status** — ~5 lines: the overall state plus a pointer to `project-state.md` /
-  `session-summary.md` for the detail. Rewrite it in place each close; never append to it.
-- **Recent Changes** — only the **~3 most recent** session entries, newest first. After
-  prepending this session's entry, **rotate**: delete every entry beyond the third. There is
-  no archive file to move them to — the commit history and `session-summary-archive.md`
-  already retain them, so an older entry that still matters belongs in `project-state.md`,
-  not the README. (This is a manual trim, not a script: README entry shapes differ per
-  project. If the section has grown past ~3 entries since the last close, trim it to 3
-  now rather than leaving the backlog.)
+- **A Recent Changes section or per-session entries.** `session-summary.md` holds the log.
+- **Build, rebuild or setup commands.** They live in `CLAUDE.md`.
+- **Live state: generation numbers, versions, addresses, open issues.** `project-state.md`
+  holds them, and the README's Status section just points there.
+
+Don't re-add a section the README doesn't have (Features, Getting Started, Roadmap) because
+the old closer used to write one. If the project has no README yet, create one from
+`assets/readme-template.md`.
 
 **No sensitive or secret information — the README is public.** Don't carry a redaction
 rubric here or scan the README in isolation: STEP 5B runs a full-session secret scan that
 covers this file along with everything else this close touches.
-
-Read the skeleton from `assets/readme-template.md` (relative to this skill's directory)
-and fill it in (or use it as the section skeleton when updating an existing README),
-preserving existing accurate sections rather than blanking them.
 
 ---
 
@@ -290,5 +285,5 @@ Hit an unexpected script path 404, a stale transcript cutoff, an oversized `proj
 ## Assets
 
 - `assets/session-summary-template.md` — the `## Session: [DATE] — [Brief Session Title]` entry template used in STEP 4. Read it, fill its `[...]` placeholders from this session's actual work, and prepend the result to `session-summary.md`.
-- `assets/readme-template.md` — the `README.md` section skeleton used in STEP 5. Read it and use it to fill/refresh the project's `README.md`, preserving existing accurate sections.
+- `assets/readme-template.md` — the short-summary `README.md` skeleton, used in STEP 5 only when the project has no README yet.
 - `assets/close-report-template.md` — the final "Output to the user" report shape, printed after STEP 7. Read it, fill its `[...]` placeholders from this session's actual work, and print the result.
