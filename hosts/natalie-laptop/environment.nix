@@ -13,6 +13,10 @@ in
   # Frozen at this machine's install-time NixOS release — never bump on upgrades
   system.stateVersion = "25.11";
 
+  # No disk swap (swapDevices = []): compressed RAM swap gives rebuilds headroom
+  # so the OOM killer doesn't SIGKILL parallel builds (same fix as laptop).
+  zramSwap.enable = true;
+
   # Hold this host on zen 7.2.10 instead of modules/bootloader.nix's
   # pkgs.linuxPackages_zen (7.3.4). On 7.3.4-zen2 and on stable 6.18.63 the
   # Intel AX201 Wi-Fi firmware asserts at first load (iwlwifi "Microcode SW
