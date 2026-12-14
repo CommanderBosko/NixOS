@@ -92,14 +92,16 @@
     },
     "financeguru": {
       "inputs": {
-        "nixpkgs": "nixpkgs_2"
+        "nixpkgs": [
+          "nixpkgs"
+        ]
       },
       "locked": {
-        "lastModified": 1797204060,
-        "narHash": "sha256-Ww76YvKM3X1Zv0AQ31RwCFOrdYgW2HT267KwMTiyAw8=",
+        "lastModified": 1797217656,
+        "narHash": "sha256-iIXiVQNCQIIpOHOtWTqk3OVThtKwhB+eYOsGD/mybMw=",
         "owner": "CommanderBosko",
         "repo": "FinanceGuru",
-        "rev": "367455fd601a6f3c50681bb609f458ca72e77d41",
+        "rev": "2a7c3bfe56c489fa6f41117eff12ffe2ebffa005",
         "type": "github"
       },
       "original": {
@@ -149,7 +151,7 @@
       "inputs": {
         "flake-parts": "flake-parts",
         "home-manager": "home-manager",
-        "nixpkgs": "nixpkgs_3",
+        "nixpkgs": "nixpkgs_2",
         "pyproject-build-systems": "pyproject-build-systems",
         "pyproject-nix": "pyproject-nix",
         "uv2nix": "uv2nix"
@@ -309,22 +311,6 @@
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1780243769,
-        "narHash": "sha256-x5UQuRsH3MqI0U9afaXSNqzTPSeZlRLvFAav2Ux1pNw=",
-        "owner": "nixos",
-        "repo": "nixpkgs",
-        "rev": "331800de5053fcebacf6813adb5db9c9dca22a0c",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nixos",
-        "ref": "nixos-unstable",
-        "repo": "nixpkgs",
-        "type": "github"
-      }
-    },
-    "nixpkgs_3": {
-      "locked": {
         "lastModified": 1792502884,
         "narHash": "sha256-IoNisKcGbUjdd45qCqywGMCYmZ5EnkxezvLII0FWwNA=",
         "owner": "NixOS",
@@ -339,7 +325,7 @@
         "type": "github"
       }
     },
-    "nixpkgs_4": {
+    "nixpkgs_3": {
       "locked": {
         "lastModified": 1796840808,
         "narHash": "sha256-CiN1yJeCXmymj87irCF6TEvUCqZU7dRwN0C91bQ5t/Y=",
@@ -431,7 +417,7 @@
         "mnemosyne": "mnemosyne",
         "nix-colors": "nix-colors",
         "nix-flatpak": "nix-flatpak",
-        "nixpkgs": "nixpkgs_4",
+        "nixpkgs": "nixpkgs_3",
         "nixpkgs-kernel": "nixpkgs-kernel",
         "ponytail": "ponytail",
         "sops-nix": "sops-nix",
