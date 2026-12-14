@@ -97,11 +97,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797217656,
-        "narHash": "sha256-iIXiVQNCQIIpOHOtWTqk3OVThtKwhB+eYOsGD/mybMw=",
+        "lastModified": 1797218510,
+        "narHash": "sha256-g57zqmyZtSanifq3qw/MVGjw8Y2c6G//V2JmlYh2xcg=",
         "owner": "CommanderBosko",
         "repo": "FinanceGuru",
-        "rev": "2a7c3bfe56c489fa6f41117eff12ffe2ebffa005",
+        "rev": "7e002815230fcf4bec82f069de1394c091ad5fc3",
         "type": "github"
       },
       "original": {
