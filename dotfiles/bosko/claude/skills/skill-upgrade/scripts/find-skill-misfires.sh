@@ -47,10 +47,16 @@ if [ -z "$FILES" ]; then
   exit 1
 fi
 
-# Names of real skills (global + this project's), so a typed slash command is only
-# attributed when it is actually a skill. Built-ins like /clear and /compact are not.
+# Names of real skills (global + this project's + this repo's not-yet-rebuilt
+# global skills), so a typed slash command is only attributed when it is
+# actually a skill. Built-ins like /clear and /compact are not. The third tier
+# matters because a repo-managed global skill under dotfiles/*/claude/skills
+# is a real, invocable skill even before the next rebuild creates its
+# ~/.claude/skills symlink -- omitting it mis-attributes (or drops) misfires
+# from a skill that was added or edited since the last rebuild. Mirrors the
+# roster tiers enumerate-skills.sh and candidate-check.sh already use.
 ROSTER=""
-for d in "$HOME"/.claude/skills/*/ "$PROJECT_DIR"/.claude/skills/*/; do
+for d in "$HOME"/.claude/skills/*/ "$PROJECT_DIR"/.claude/skills/*/ "$PROJECT_DIR"/dotfiles/*/claude/skills/*/; do
   [ -d "$d" ] && ROSTER+="$(basename "$d")"$'\n'
 done
 export MISFIRE_SKILL_ROSTER="$ROSTER"
