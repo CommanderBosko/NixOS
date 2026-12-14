@@ -4,6 +4,11 @@
   # Frozen at this machine's install-time NixOS release — never bump on upgrades
   system.stateVersion = "25.11";
 
+  # No disk swap and 15 GB RAM: a parallel rebuild that compiles Rust/Qt
+  # (e.g. dux-qt-base, proton-vpn) got the build OOM-killed (SIGKILL) during
+  # `nh os boot --dry`. Compressed RAM swap gives it headroom.
+  zramSwap.enable = true;
+
   # Services
   services = {
     # Enable touchpad
