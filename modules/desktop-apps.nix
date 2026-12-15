@@ -52,6 +52,7 @@
     cava
     chromium
     cmatrix
+    concord-tui # Discord TUI client (upstream chojs23/concord)
     firefox
     freetube
     github-desktop
