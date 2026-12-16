@@ -15,7 +15,7 @@ Classify every proposed change before acting:
 
 - **Low-risk (auto-apply, then report what you did):** purely *additive, reversible, non-destructive* edits to files that already exist —
   - `## Gotchas` entries added by **skill-upgrade**
-  - the six standing workflow rules added to `CLAUDE.md` by **claude-rules**
+  - the seven standing workflow rules added to `CLAUDE.md` by **claude-rules**
   - `permissions.allow` additions in `settings.json` from **fewer-permission-prompts** — *only* when each entry is narrowly scoped and read-only (a concrete command with fixed arguments, a repo/`~/.claude` script path, or a read-only MCP tool). An allow entry is additive in the file but not harmless in effect: it removes a prompt, so it widens what runs unattended. Anything broader is structural (see below), and "it only adds a line" is never the reason to auto-apply.
 - **Structural (always confirm first via the AskUserQuestion tool):** anything that creates files, changes behaviour, deletes/rewrites content, or needs new wiring + a rebuild —
   - a **new skill** proposed by skill-suggestion (new file + `git add` + rebuild; the symlink is auto-generated)
