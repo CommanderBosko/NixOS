@@ -60,3 +60,11 @@ When you need a decision, choice, or clarification from the user — not just in
 
 Before changing anything, list every file you'll need and read them in one pass. Then make all edits, then run the validation tests.
 ```
+
+## Stay Inside the Project
+
+```markdown
+## Stay Inside the Project
+
+Work freely inside this project's directory (the git root, or the directory the session was launched from) and its children — read, edit, create and run commands there without asking. Treat everything outside it as off-limits until the user says yes: ask before reading, writing, moving or deleting anything elsewhere, including through a shell command, a script or a sub-agent, and if the answer is no, don't get the same result another way. Always fine without asking: `/tmp`, `~/.claude` (memory, skills, session history — but its `settings*.json` still needs a yes), and read-only access to `/nix/store`. Sub-agents get the same boundary, so name the project directory in each sub-agent's prompt.
+```
