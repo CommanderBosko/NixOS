@@ -13,9 +13,6 @@
 #       - routes commands through rtk (installed below) to cut token usage;
 #         rtk itself defers to Claude's native deny/ask rules on match, so the
 #         two hooks don't fight each other
-#       - matcher "Read|Edit|Write|Glob|Grep|NotebookEdit": asks before a file
-#         tool touches a path outside the project (claude-outside-project-guard.sh);
-#         shell commands are not covered
 #   - boss-session hooks (bossHook below) on session, prompt, stop,
 #     notification, permission, AskUserQuestion/ExitPlanMode, and post-tool
 #     events, exec'ing ~/projects/boss/bin/boss-hook when it exists
@@ -47,19 +44,6 @@ let
     timeout = 5;
   };
   bossEntry = { hooks = [ bossHook ]; };
-
-  # Asks before a file tool reaches outside the project; the logic and its
-  # exemptions live in claude-outside-project-guard.sh. Store-pinned so it
-  # resolves regardless of the user's PATH.
-  outsideProjectGuard = pkgs.writeShellApplication {
-    name = "claude-outside-project-guard";
-    runtimeInputs = with pkgs; [
-      jq
-      coreutils
-      git
-    ];
-    text = builtins.readFile ./claude-outside-project-guard.sh;
-  };
 
   managedSettings = {
     permissions = {
@@ -140,16 +124,6 @@ let
               type = "command";
               command = "rtk hook claude";
               statusMessage = "Routing through rtk";
-            }
-          ];
-        }
-        {
-          matcher = "Read|Edit|Write|Glob|Grep|NotebookEdit";
-          hooks = [
-            {
-              type = "command";
-              command = "${outsideProjectGuard}/bin/claude-outside-project-guard";
-              timeout = 5;
             }
           ];
         }

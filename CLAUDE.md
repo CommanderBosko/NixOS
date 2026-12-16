@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## /init Also Runs claude-rules
 
-Whenever `/init` is run in this repo, invoke the `claude-rules` skill immediately after `/init` finishes generating or updating `CLAUDE.md` — don't treat `/init` as done until that check has run. This ensures the seven standing rules below are present (and restored if `/init`'s own pass ever stripped or reworded them) every time `/init` touches this file.
+Whenever `/init` is run in this repo, invoke the `claude-rules` skill immediately after `/init` finishes generating or updating `CLAUDE.md` — don't treat `/init` as done until that check has run. This ensures the six standing rules below are present (and restored if `/init`'s own pass ever stripped or reworded them) every time `/init` touches this file.
 
 ## Skill Awareness
 
@@ -42,10 +42,6 @@ When you need a decision, choice, or clarification from the user — not just in
 ## Read Everything Before Editing
 
 Before changing anything, list every file you'll need and read them in one pass. Then make all edits, then run the validation tests.
-
-## Stay Inside the Project
-
-Work freely inside this project's directory (the git root, or the directory the session was launched from) and its children — read, edit, create and run commands there without asking. Treat everything outside it as off-limits until the user says yes: ask before reading, writing, moving or deleting anything elsewhere, including through a shell command, a script or a sub-agent, and if the answer is no, don't get the same result another way. Always fine without asking: `/tmp`, `~/.claude` (memory, skills, session history — but its `settings*.json` still needs a yes), and read-only access to `/nix/store`. Sub-agents get the same boundary, so name the project directory in each sub-agent's prompt.
 
 ## Editing Claude Skills
 
