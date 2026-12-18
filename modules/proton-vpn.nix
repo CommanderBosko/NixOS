@@ -18,6 +18,13 @@ in
   # (`networkmanager.dns = "none"`) — test both after connecting.
   environment.systemPackages = [ pkgs.proton-vpn ];
 
+  # Proton's OpenVPN protocols (and the app's "Smart" fallback) import their
+  # config through NetworkManager's OpenVPN VPN plugin. Without it every
+  # connect fails at once with "Support for given configuration is not
+  # implemented" (seen 2026-12-18 with the protocol set to OpenVPN TCP).
+  # WireGuard is built into NetworkManager and needs no plugin.
+  networking.networkmanager.plugins = [ pkgs.networkmanager-openvpn ];
+
   # Upstream race in proton-vpn-api-core 5.2.5: for WireGuard it starts the
   # local agent only from NM's state-changed signal, attached after activation
   # is requested. WireGuard can reach ACTIVATED first, the signal is missed, and
