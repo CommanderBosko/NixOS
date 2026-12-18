@@ -54,8 +54,10 @@
     cmatrix
     concord-tui # Discord TUI client (upstream chojs23/concord)
     deezer-desktop # Unofficial Deezer port (aunetx/deezer-linux), unfree — same app the flatpak was
+    digikam # Photo management (was a flatpak)
     firefox
     freetube
+    gearlever # AppImage manager (was a flatpak)
     github-desktop
     gparted
     imv

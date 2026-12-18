@@ -9,8 +9,6 @@
 
     packages = [
       "com.github.tchx84.Flatseal" # Flatseal
-      "it.mijorus.gearlever" # Gear Lever
-      "org.kde.digikam" # Digikam
       "app.zen_browser.zen" # Zen Browser
     ];
   };
