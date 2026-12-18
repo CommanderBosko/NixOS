@@ -225,8 +225,9 @@ let
     # pre-existing (unmanaged) mimeapps.list so this doesn't regress
     # working OAuth/deep-link flows. Verified each .desktop still exists
     # live before including it; "podman-desktop" and "deezer-enhanced"
-    # (old flatpak id) were dropped as dead — Deezer's current flatpak
-    # (dev.aunetx.deezer) self-registers the same x-scheme-handler/deezer.
+    # (old flatpak id) were dropped as dead — nixpkgs' deezer-desktop ships
+    # dev.aunetx.deezer.desktop (same id the flatpak used), which registers
+    # x-scheme-handler/deezer itself.
     "vesktop.desktop" = [ "x-scheme-handler/discord" ];
     "freetube.desktop" = [ "x-scheme-handler/freetube" ];
     "github-desktop.desktop" = [

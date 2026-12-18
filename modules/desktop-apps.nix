@@ -53,6 +53,7 @@
     chromium
     cmatrix
     concord-tui # Discord TUI client (upstream chojs23/concord)
+    deezer-desktop # Unofficial Deezer port (aunetx/deezer-linux), unfree — same app the flatpak was
     firefox
     freetube
     github-desktop
