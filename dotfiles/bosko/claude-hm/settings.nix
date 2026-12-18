@@ -145,6 +145,44 @@ in
     fi
   '';
 
+  # Opt in to agent teams (experimental): a lead session coordinates teammates
+  # that are full Claude Code instances sharing a task list and messaging each
+  # other via SendMessage. Off by default and far more token-hungry than plain
+  # subagents (docs suggest 3-5 teammates). Same full-reconcile-of-one-key
+  # pattern as claudeCodeMode above — other env entries are preserved, and to
+  # opt out you remove this block. Docs: https://code.claude.com/docs/en/agent-teams
+  home.activation.claudeAgentTeams = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    ${shell.jqEdit}
+    settings="$HOME/.claude/settings.json"
+    if [ -f "$settings" ]; then
+      if ! ${pkgs.jq}/bin/jq -e \
+        '.env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS == "1"' \
+        "$settings" >/dev/null 2>&1; then
+        claude_jq_edit "$settings" \
+          '.env = ((.env // {}) + {CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: "1"})'
+        $VERBOSE_ECHO "Enabled agent teams env var in $settings"
+      fi
+    fi
+  '';
+
+  # Pin Claude Code's native auto-updater to the `latest` release channel (the
+  # default, written down so it can't drift). The legacy `autoUpdates` key in
+  # ~/.claude.json is ignored on native installs, so the channel lives here.
+  # Full-reconcile of just this one key; `stable` would lag about a week behind.
+  # Docs: https://code.claude.com/docs/en/setup
+  home.activation.claudeUpdateChannel = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    ${shell.jqEdit}
+    settings="$HOME/.claude/settings.json"
+    if [ -f "$settings" ]; then
+      if ! ${pkgs.jq}/bin/jq -e \
+        '.autoUpdatesChannel == "latest"' \
+        "$settings" >/dev/null 2>&1; then
+        claude_jq_edit "$settings" '.autoUpdatesChannel = "latest"'
+        $VERBOSE_ECHO "Set update channel latest in $settings"
+      fi
+    fi
+  '';
+
   # Boss-session status line (~/projects/boss): a guard that execs the boss's
   # own script when it exists, so the boss iterates on it without a rebuild.
   # Set only when .statusLine is absent or already ours (its command points at
