@@ -22,6 +22,7 @@ in
   # baked into its image, and stays on the host PATH for use by hand.
   imports = [
     ./hermes-sandbox.nix
+    ./hermes-sandbox-visibility.nix
     ./hermes-mail.nix
     ./famdash-mcp.nix
   ];
