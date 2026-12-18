@@ -4,6 +4,41 @@ _Older entries are in [session-summary-archive.md](session-summary-archive.md)._
 
 ---
 
+## Session: 2026-12-18 (session 171) — 12-13 bump and sweep landed, financeguru on the system Qt, a rule added then reverted, Flatpaks to nixpkgs, Proton VPN OpenVPN plugin
+
+**Focus**: A close over about eleven conversations since session 170 (I only read their transcripts, PR texts and live state): gaming is now fully current (gen 565), the desktops gained concord-tui and nixpkgs builds of Deezer, digikam and Gear Lever, and Proton VPN works again.
+
+### What changed (and why)
+- **12-13 bump and sweep (#233, #231, #229):** nixpkgs `a349d4b3` and seven other inputs, green on all 5 hosts; the weekly cloud sweep fixed a skill-roster gap and left three structural proposals for a human. The user landed both and the session 170 close with `/land-prs`.
+- **financeguru (#232, #236):** follows the system nixpkgs because Qt 6.11 versus 6.12 made it reject the `qt6ct` theme plugin and draw the light palette; then bumped to FinanceGuru `main`.
+- **zram (#234, #235):** laptop and natalie-laptop rebuilds were being OOM-killed (15 GB, no swap).
+- **concord-tui (#237)** on all desktops; whether it needs Vesktop's Proton bypass on gaming is open.
+- **Deezer, digikam, Gear Lever to nixpkgs (#240, #241):** the user took the swap although the assistant first recommended keeping the Deezer Flatpak; gaming rebuilt (gen 564) and nix-flatpak removed all three.
+- **Proton VPN fixed (#242, 12-18):** it was "not working at all" because the app had been set to OpenVPN by hand on 12-13 and NixOS had no NetworkManager OpenVPN plugin, so every connect failed with "Support for given configuration is not implemented". `networkmanager-openvpn` added in `modules/proton-vpn.nix` (all desktops); OpenVPN TCP then connected, and the user went back to WireGuard, which also connects (2 s). Live on gaming in gen 565; laptops pick it up at their next rebuild.
+- **A rule added and reverted (#238, #239):** "Stay Inside the Project" plus a PreToolUse guard hook was merged and live for a day; `@` mentions bypass hooks and Bash was never gated, so the user had it all undone.
+
+### Decisions
+- Keep the OpenVPN plugin on every desktop (user's call; about 6 MiB, the fallback for UDP-blocking networks); no change to the Vesktop bypass, which is inert on OpenVPN but not needed while Discord answers 200.
+- No outside-project rule or hook again; the only real fix is a sandbox, which the user declined.
+- Stack #241 on #240; leftover Flatpak data in `~/.var/app` kept on purpose (the digikam library lives there).
+- Adopt nothing from Hermes's upstream Nix changes (12-14 review); proposals from the 12-13 sweep stay with the user.
+
+### Issues / surprises
+- `scan-session.sh transcript` showed only the two close invocations: a stray second `/session-closer` in another transcript became the cutoff, and it needs the repo path, not the transcripts directory. Nine transcripts were read by hand.
+- `session-closer` STEP 6's `git commit -F -` still fails without stdin; committed from a message file.
+- The session 170 "installed skill is stale" issue is gone: gaming's gen 564 equals `main` and the installed skill equals the repo copy.
+- The first attempt at this close was cut off before committing; its edits sat uncommitted through the whole Proton conversation (12-18), so this pass re-read three transcripts (the scan's cutoff was that attempt, which worked), added #242 and committed everything together. My first transcript call passed the projects directory instead of the repo path and failed, the same trap as above.
+
+### Next session
+- Proton: decide on auto-connect (off since 12-13); the user's checks: launch Deezer, digikam, Gear Lever and concord-tui on gaming; Hermes's Sent folder; Path of Exile 2; rebuild natalie-laptop (gen 130) and laptop (unreachable).
+- Fix the closer's transcript cutoff and STEP 6; review the 12-20 weekly sweep PR.
+
+**Commits**: `3c60f02..20b1149` (about 22 non-merge commits, none from this close's own conversation)
+
+Secret-scan: clean (tree + 2,345 commits, all 6 `secrets/*.yaml` encrypted).
+
+---
+
 ## Session: 2026-12-13 (session 170) — flat 50 mail cap, Hermes skills handed back, README summary, `deploy-state`
 
 **Focus**: A close over about ten conversations since session 169, written by the `manager` delegate from their transcripts, `deploy-state` and git (it did not take part in them): the mail send cap lost its ramp, the repo stopped pinning Hermes's skills, the README became a short summary, and the improve-system sweep added a `deploy-state` skill.
@@ -116,36 +151,6 @@ Secret-scan: clean (tree + 2,275 commits, all 6 `secrets/*.yaml` encrypted).
 **Commits**: `31673b1..328674f` (9 non-merge commits, one from this conversation: `e5d79cc`)
 
 Secret-scan: clean (tree + 2,239 commits, all 6 `secrets/*.yaml` encrypted).
-
----
-
-## Session: 2026-12-03 (session 166) — Hermes gets homelab credentials, a podman sandbox and read-only mail, and moves to gaming only
-
-**Focus**: The user asked to give Hermes sops access for home-network work; it grew into scoped credentials, OpenRouter privacy routing, a rootless podman sandbox, a read-only mail broker and moving Hermes to gaming alone. A second conversation set Hermes's clarify timeout to unlimited.
-
-### What changed (and why)
-- **Credentials (#184):** a dedicated `secrets/hermes.yaml` (Jellyfin, Immich, Pi-hole) merged into Hermes's `.env` instead of any sops access; the user created every value. `hermes-homelab-api` and the `homelab-apis` skill reach the four APIs (Jellyfin 12.4 needs `Authorization: MediaBrowser`; Pi-hole logs in and out per call). Hermes's `gh` login is cut and `sops *` denied. Gens 533-536.
-- **Privacy (#185):** `provider_routing.data_collection = "deny"`; the user also set OpenRouter's account to ZDR-only (verified: DeepSeek-direct, Baidu, SiliconFlow and Google endpoints return 404).
-- **Sandbox (#186):** Hermes's shell, file and `execute_code` tools run in rootless podman (nix-built image, no `~/.ssh`, sops key, `gh`, keyring or sockets, host network); a socket-activated host broker gives it read-only himalaya; its AGENTS.md is a read-only store file; Hermes is imported from gaming only, so the laptops lose it on their next rebuild. Live on gen 539.
-- **Docs and /dream (#187, #188):** stale "all desktops" wording fixed; `/dream` ran (55 candidates, `MEMORY.md` compacted); `CLAUDE.md` now says five hosts and to explain options before AskUserQuestion.
-- **#189:** `agent.clarify_timeout = 0` in Nix (gen 540), not `hermes config set`, which would drift.
-
-### Decisions
-- Podman over a bwrap wrapper or a separate Unix user: upstream-maintained, covers all three tool paths; cost is host networking and only the tool layer being contained.
-- Mail is read-only (no send) so an injected email cannot send; no herdr broker or Claude delegation ("drop herdr and claude for now").
-- No re-key or rotation of the laptop sops keys: Natalie having the homelab credentials is fine.
-
-### Issues / surprises
-- Every real mail command failed on the first live run: systemd's `StandardError` inherits the socket, so the broker's log line corrupted the JSON reply. Fixed and re-verified on gen 539.
-- The first stored Pi-hole password was wrong (Pi-hole rejected it directly); replaced. Hermes's first sandbox session hit "hostname: command not found". The `pihole-api` skill wrongly said the API is Pi-only.
-- `hermes -z` loads no AGENTS.md, so it cannot test it. The assistant first undersold podman, then corrected itself from Hermes's source. The user answered four of five AskUserQuestion prompts with a counter-question, which became a CLAUDE.md rule.
-
-### Next session
-- Read OpenRouter's activity page after a few days; decide on a full competency run (the 88.5 baseline is stale) and on Phase 3 (read-only credentials, human-approved writes, Tailscale MCP write scope). The laptops' next rebuild removes Hermes. Carried-over items are in `project-state.md`.
-
-**Commits**: `e0adba9..38dbda4` (16 commits plus 6 merges)
-
-Secret-scan: clean (tree + 2,222 commits, all 6 `secrets/*.yaml` encrypted).
 
 ---
 
