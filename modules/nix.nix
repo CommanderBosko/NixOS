@@ -25,4 +25,11 @@
     auto-optimise-store = true;
     download-buffer-size = 1024 * 1024 * 1024; # 1 GB
   };
+
+  # Build logs in /nix/var/log/nix/drvs are only ever read back with `nix log`
+  # after a failed or surprising build, so a month is plenty; older ones are
+  # deleted daily by systemd-tmpfiles-clean (by mtime, so reading a log does not
+  # keep it). Default (null) keeps them forever, which on gaming had grown to
+  # ~44k tiny files, most of them over 30 days old.
+  nix.buildLogRetention = "30d";
 }
