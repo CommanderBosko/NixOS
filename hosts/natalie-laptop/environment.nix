@@ -8,6 +8,10 @@ let
     inherit system;
     config.allowUnfree = true;
   };
+
+  # The one write behind the 80% charge cap, shared by the boot-time and the
+  # resume-time unit below so the two cannot drift apart.
+  setChargeLimit = "${pkgs.runtimeShell} -c 'echo 80 > /sys/class/power_supply/BAT0/charge_control_end_threshold'";
 in
 {
   # Frozen at this machine's install-time NixOS release — never bump on upgrades
@@ -82,13 +86,36 @@ in
   # Battery is worn (~66% of design capacity, mostly calendar aging) — cap
   # charging at 80% to slow further wear. ASUS firmware exposes the cap via
   # asus-nb-wmi; some units drop it across suspend, so re-apply on resume too.
+  # Two units, because one cannot do both: a unit wanted by multi-user.target is
+  # never "unneeded", so its ExecStop would not run when the system wakes.
   systemd.services.battery-charge-limit = {
     description = "Cap battery charge at 80%";
-    wantedBy = [ "multi-user.target" "post-resume.target" ];
-    after = [ "post-resume.target" ];
+    wantedBy = [ "multi-user.target" ];
     serviceConfig = {
       Type = "oneshot";
-      ExecStart = "${pkgs.runtimeShell} -c 'echo 80 > /sys/class/power_supply/BAT0/charge_control_end_threshold'";
+      ExecStart = setChargeLimit;
+    };
+  };
+
+  # NixOS 26.05 removed post-resume.target; the replacement is the pattern in
+  # systemd.special(7) for sleep.target: a unit pulled in by sleep.target and
+  # ordered before it is started on the way into sleep and stopped (via
+  # StopWhenUnneeded) when the system wakes, so its ExecStop is the "after
+  # resume" hook. Covers suspend, hibernate, hybrid-sleep and
+  # suspend-then-hibernate. No ExecStart on purpose: a failed pre-sleep start
+  # would skip the ExecStop that matters.
+  systemd.services.battery-charge-limit-resume = {
+    description = "Re-apply the 80% battery charge cap after resume";
+    wantedBy = [ "sleep.target" ];
+    before = [ "sleep.target" ];
+    unitConfig = {
+      DefaultDependencies = false;
+      StopWhenUnneeded = true;
+    };
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStop = setChargeLimit;
     };
   };
 
