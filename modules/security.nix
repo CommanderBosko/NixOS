@@ -44,6 +44,19 @@
   # changes — same net effect, just via the working code path.
   systemd.services.apparmor.reloadIfChanged = lib.mkForce false;
 
+  # NixOS 26.11 flipped networking.firewall.checkReversePath from strict to
+  # "loose" (to match systemd); we keep strict. A flow that deliberately
+  # leaves by the LAN while a VPN owns the default route has replies the strict
+  # check would drop, so each one carries an explicit exemption: the connmark
+  # rules in modules/proton-vpn.nix (Proton WireGuard, Tailscale) and the
+  # PREROUTING ACCEPT in hosts/gaming/vesktop-direct.nix. A new policy-routed
+  # bypass needs one too. Those were built and tested under the loose default;
+  # strict is restored together with them.
+  # A plain value, not mkDefault: services.tailscale sets "loose" for
+  # useRoutingFeatures = client/both, and a plain "strict" turns that into an
+  # evaluation error instead of a silent loosening.
+  networking.firewall.checkReversePath = "strict";
+
   # Prevent replacing the running kernel (disables kexec)
   security.protectKernelImage = true;
 

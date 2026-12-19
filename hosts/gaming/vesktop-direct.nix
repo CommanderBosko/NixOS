@@ -16,9 +16,15 @@
 #          of proton0 — and are masqueraded to the LAN address, because the
 #          socket already picked proton0's source IP at connect().
 #       3. Replies come back on enp4s0 while the reverse route points at
-#          proton0, so the NixOS firewall's strict rpfilter would drop them;
-#          a PREROUTING exemption for connections carrying the mark avoids
-#          loosening checkReversePath for the whole host.
+#          proton0, so a strict rpfilter (checkReversePath, pinned in
+#          modules/security.nix) drops them; a PREROUTING exemption for
+#          connections carrying the mark lets them through without
+#          loosening the filter for the whole host. Built and tested while
+#          26.11's "loose" default was already in force, so the exemption
+#          was not load-bearing then; it is now that strict is back. Its mark
+#          bit (0x2000) is also set in Proton's WireGuard fwmark 0xea13b2c,
+#          so it happens to cover that flow too; modules/proton-vpn.nix has
+#          its own connmark rules and does not rely on the overlap.
 #       4. IPv6 from the group is rejected so Chromium falls straight back
 #          to IPv4 (Proton's v6 exit is blocked too, and there is no v6
 #          route out the LAN while the VPN kill switch is up).
