@@ -116,7 +116,12 @@ in
   # routes and with the pi-hole nameserver set in modules/desktop-networking.nix
   # (`networkmanager.dns = "none"`) — test both after connecting. Tailscale's
   # own transport is exempted from the tunnel by tailscaleUnderlay below.
-  environment.systemPackages = [ pkgs.proton-vpn ];
+  # wireguard-tools: `wg show` for debugging the tunnel NetworkManager brings up
+  # (the app drives WireGuard through NM, so nothing else installs the wg CLI).
+  environment.systemPackages = [
+    pkgs.proton-vpn
+    pkgs.wireguard-tools
+  ];
 
   # Proton's OpenVPN protocols (and the app's "Smart" fallback) import their
   # config through NetworkManager's OpenVPN VPN plugin. Without it every
