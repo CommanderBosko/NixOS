@@ -68,8 +68,14 @@
   # addresses). Only root-run profilers/tracers lose kernel symbol resolution.
   boot.kernel.sysctl."kernel.kptr_restrict" = 2;
 
-  # Enable audit logging in the kernel
-  boot.kernelParams = [ "audit=1" ];
+  boot.kernelParams = [
+    # Enable audit logging in the kernel
+    "audit=1"
+    # Keep each kernel object type in its own slab cache instead of merging
+    # similar-sized ones, so a heap bug in one type can't corrupt another.
+    # Costs a few dozen MB of RAM.
+    "slab_nomerge"
+  ];
 
   # Enable AppArmor mediation for D-Bus
   services.dbus.apparmor = "enabled";
