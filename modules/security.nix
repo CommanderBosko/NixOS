@@ -63,8 +63,19 @@
   # Enforce full ASLR
   boot.kernel.sysctl."kernel.randomize_va_space" = 2;
 
-  # Enable audit logging in the kernel
-  boot.kernelParams = [ "audit=1" ];
+  # Hide kernel pointers from /proc/kallsyms, /proc/modules etc. for everyone,
+  # root included (kernel and systemd already set 1, which still shows root the
+  # addresses). Only root-run profilers/tracers lose kernel symbol resolution.
+  boot.kernel.sysctl."kernel.kptr_restrict" = 2;
+
+  boot.kernelParams = [
+    # Enable audit logging in the kernel
+    "audit=1"
+    # Keep each kernel object type in its own slab cache instead of merging
+    # similar-sized ones, so a heap bug in one type can't corrupt another.
+    # Costs a few dozen MB of RAM.
+    "slab_nomerge"
+  ];
 
   # Enable AppArmor mediation for D-Bus
   services.dbus.apparmor = "enabled";

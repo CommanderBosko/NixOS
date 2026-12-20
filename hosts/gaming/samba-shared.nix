@@ -1,5 +1,10 @@
-{ ... }:
+{ lib, hostsData, ... }:
 
+let
+  # The only machines that mount the share (modules/shared-folder-client.nix),
+  # by their Tailscale addresses.
+  clients = map (h: hostsData.hosts.${h}.tailscaleIp) [ "laptop" "natalie-laptop" ];
+in
 {
   # Real data directory for the "shared" Samba share below. setgid (leading
   # "2" in the mode) makes new files/dirs created directly on gaming inherit
@@ -10,11 +15,22 @@
     "d /srv/shared 2770 root shared -"
   ];
 
+  networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 445 ];
+
   services.samba = {
     enable = true;
-    openFirewall = true;
+    # Not on every interface: the share is guest-writable as bosko (see below),
+    # so it must not be reachable from the LAN. The clients mount over the
+    # tailnet (they resolve "gaming" to its Tailscale IP), so port 445 is
+    # opened on tailscale0 only, and smbd additionally refuses every source
+    # but the two clients. Tailscale addresses can't be spoofed from another
+    # node, so the allow-list is a real gate. Deliberately not "bind interfaces
+    # only": smbd could start before tailscale0 exists and never listen on it.
+    openFirewall = false;
     settings = {
       global = {
+        "hosts allow" = "127.0.0.1 ${lib.concatStringsSep " " clients}";
+        "hosts deny" = "ALL";
         workgroup = "WORKGROUP";
         "server string" = "gaming";
         "netbios name" = "gaming";
