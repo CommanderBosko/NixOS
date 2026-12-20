@@ -94,8 +94,8 @@ in
       description = ''
         systemd calendar expression for the weekly gravity update (blocklist
         refresh), which replaces the old install's cron job. Not Persistent:
-        FTL's setup unit already runs gravity at every start, and a catch-up
-        run at boot overlapped pihole-clients (see the timer below).
+        FTL's setup unit already runs gravity at every start, so a missed week
+        costs nothing (see the timer below for why it still fires at boot).
       '';
     };
   };
@@ -296,6 +296,21 @@ in
           Group = ftl.group;
           ExecStart = "${lib.getExe ftl.piholePackage} -g";
 
+          # Skip (cleanly, not as a failure) a TIMER-started run when gravity.db
+          # was swapped in the last hour. The timer fires on every boot, see the
+          # timer below, right after the setup unit has rebuilt gravity.db: a
+          # second run is pure waste. systemd sets TRIGGER_UNIT only for a
+          # timer-started run, so a manual `systemctl start` always runs. Exit 1
+          # = condition false, 255 or a signal = failure; no gravity.db (first
+          # install) also means run.
+          ExecCondition = lib.getExe (pkgs.writeShellApplication {
+            name = "pihole-gravity-skip-if-fresh";
+            runtimeInputs = [ pkgs.findutils ];
+            text = ''
+              [ -z "''${TRIGGER_UNIT:-}" ] || [ -z "$(find ${ftl.stateDirectory}/gravity.db -mmin -60 2>/dev/null)" ]
+            '';
+          });
+
           # Hardening, as in the module's setup unit.
           NoNewPrivileges = true;
           PrivateTmp = true;
@@ -324,11 +339,18 @@ in
     systemd.timers.pihole-gravity = {
       description = "Weekly Pi-hole gravity update";
       wantedBy = [ "timers.target" ];
-      # Deliberately not Persistent. A catch-up run fired at boot (2026-11-27 and
-      # 2026-12-04) right as pihole-clients applied the groups and clients, and
-      # the gravity.db swap at the end of that run erased what the clients unit
-      # had just written. FTL's setup unit already runs gravity at every start,
-      # so a missed week costs nothing.
+      # Deliberately not Persistent: FTL's setup unit already runs gravity at
+      # every start, so a missed week costs nothing. That does not stop the timer
+      # firing at boot, though. The Pi has no RTC and boots on a stale clock
+      # (2026-03-17, 2026-11-05 ...); the timer is armed against it, and when
+      # chrony steps the clock forward the elapse is in the past, so it fires at
+      # the step (2026-12-19 20:58:24, the same instant as "System clock was
+      # stepped"). The service then queues behind the setup unit, which is why
+      # earlier boots (2026-11-27, 2026-12-03) ran gravity twice, and once swapped
+      # gravity.db under pihole-clients. Ordering the timer after the clock wait
+      # is not an option: timers sit before timers.target, which basic.target
+      # waits for, and the wait unit is after basic.target (an ordering cycle).
+      # So the service skips itself when gravity.db is fresh (ExecCondition above).
       timerConfig = {
         OnCalendar = cfg.gravitySchedule;
         Persistent = false;

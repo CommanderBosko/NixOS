@@ -187,6 +187,8 @@ pkgs.testers.runNixOSTest {
         machine.succeed("systemctl list-timers --all | grep -q pihole-gravity")
         # a boot-time catch-up run raced the clients unit and erased its writes
         machine.fail("systemctl cat pihole-gravity.timer | grep -q 'Persistent=true'")
+        # the boot-time timer run is skipped when gravity.db is fresh; a manual start is not
+        machine.succeed("systemctl cat pihole-gravity.service | grep -q '^ExecCondition='")
         machine.succeed("systemctl start pihole-gravity.service")
         machine.wait_until_succeeds("dig +short @127.0.0.1 ads.fixture.org | grep -qx 0.0.0.0", timeout=120)
   '';
