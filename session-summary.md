@@ -4,6 +4,36 @@ _Older entries are in [session-summary-archive.md](session-summary-archive.md)._
 
 ---
 
+## Session: 2026-12-19 (session 172) — fleet staged on the 12-18 bump, Hermes sandbox visibility, agent teams, NixOS 26.11 review, strict rpfilter, security hardening
+
+**Focus**: A close over nine conversations since session 171 (I only read their transcripts, PR texts and live state): gaming, laptop and natalie-laptop all run `main` `48e6ae2` (gens 569, 234, 133), no PR is open as far as the transcripts show, and the Pis owe a deploy.
+
+### What changed (and why)
+- **12-18 bump and staging (#246, #247):** six inputs (nixpkgs, dms, hermes-agent, home-manager, mnemosyne, ponytail), green on all 5 hosts and the hermes package built on gaming; `/fleet-rollout` staged built toplevels with `nix copy` and the user ran every `nh os boot`. Hermes's memory-check hook needs re-approval after each bump (new store paths).
+- **Hermes sandbox (#245):** read-only config copy, repo copy and a filtered `~/projects` mirror; skills left alone (the bundled ones are mode 555).
+- **Agent teams (#244):** `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`; the update channel is pinned to `latest` (the assistant first set `stable` by mistake).
+- **NixOS 26.11 review (#248, #249, #250):** build-log retention 30 d on all hosts, natalie-laptop's charge cap after resume (`post-resume.target` is gone), and strict rpfilter again with connmark exemptions for Proton WireGuard and Tailscale; a bare pin breaks both. Rolled out gaming, laptop, natalie-laptop in that order; DROP counters stayed flat.
+- **#251:** `wireguard-tools` on the Proton desktops; VirtualBox removed from natalie-laptop.
+- **Security review and #252:** scored 6.5/10; SSH and Samba now tailnet-only (Pis keep LAN SSH, Samba keeps guest access), `kptr_restrict` 2, `slab_nomerge`. The laptop agent's post-reboot check on gaming passed 12 of 12.
+
+### Decisions
+- Strict rpfilter with the fix, against the assistant's recommendation to stay loose; GRUB stays; disk encryption still deferred; only `kptr_restrict` of the sysctls (the others were already live).
+- Samba keeps guest access (real auth would break the mounts until three hosts change together); the Pis keep LAN SSH (headless).
+
+### Issues / surprises
+- `gh` on gaming has an invalid token (HTTP 401) at close time, so PR creation and `land-prs` could not run; SSH push works. Run `gh auth login -h github.com`.
+- `scan-session.sh transcript` printed 316 KB, nearly all the invoked skills' own text; its cutoff was right this time.
+- The assistant miscounted three sysctls as missing and first recommended a bare strict pin; both corrected before any change.
+
+### Next session
+- `gh auth login`, then the famdash and pi-hole deploys (`deploy-pi-host`), natalie-laptop's post-boot checks, the 12-17 gaming launches, Proton auto-connect, the 12-20 weekly sweep PR. Details in `project-state.md`.
+
+**Commits**: `ccaeb9f..48e6ae2` (11 non-merge commits, none from this close's own conversation)
+
+Secret-scan: clean (tree + 2,367 commits, all 6 `secrets/*.yaml` encrypted).
+
+---
+
 ## Session: 2026-12-18 (session 171) — 12-13 bump and sweep landed, financeguru on the system Qt, a rule added then reverted, Flatpaks to nixpkgs, Proton VPN OpenVPN plugin
 
 **Focus**: A close over about eleven conversations since session 170 (I only read their transcripts, PR texts and live state): gaming is now fully current (gen 565), the desktops gained concord-tui and nixpkgs builds of Deezer, digikam and Gear Lever, and Proton VPN works again.
@@ -124,33 +154,6 @@ Secret-scan: clean (tree + 2,302 commits, all 6 `secrets/*.yaml` encrypted).
 **Commits**: `9fa7b91..05cea79` (22 non-merge commits, none from this close's own conversation)
 
 Secret-scan: clean (tree + 2,275 commits, all 6 `secrets/*.yaml` encrypted).
-
----
-
-## Session: 2026-12-03 (session 167) — `dix` on famdash, deployed; pi-hole was already deployed
-
-**Focus**: The user asked whether `dix` was on famdash yet; it was not, so it was added, landed and deployed, and a follow-up question showed pi-hole had already been deployed.
-
-### What changed (and why)
-- **`dix` on famdash (#196, merge `328674f`):** one line in `hosts/famdash/configuration.nix`, the same as pi-hole's `9a25129`. nh needs `dix` >= 3.0.0 on the target to show the closure diff of a remote deploy; famdash's nixpkgs has 3.0.0. Evaluated before the commit (toplevel `drvPath`), CI green, merged tree equal to the branch tree, branch deleted.
-- **Deployed with `deploy-pi-host` (switch):** built on gaming, the user ran the hand-off, `verify` passed 3 of 3 (running toplevel == built, no failed units, no reboot pending). famdash is gen 6; `dix 3.0.0` is on its PATH.
-- **`tmux` stays on famdash:** asked whether it is needed; nothing depends on it, it is the `new-host` template's convention. Left alone.
-
-### Decisions
-- Treat a memory note's "deploy owed" as a lead, not a fact: the assistant told the user pi-hole's `dix`, #194 and #195 were still waiting; a live check showed pi-hole running exactly `main`'s toplevel (gen 5, 20:23 EST). The stale lines in two memory notes were corrected and a feedback note was added.
-
-### Issues / surprises
-- The range since the session 166 close also holds #191-#195 from other conversations (Hermes proposal queue; pi-hole group-scoped lists, 9 more clients, the boot gravity race fix, the clients retry and API logout, `dix`). They were not witnessed here; their state is recorded from commits and memory notes, and pi-hole's gen 5 contains all of them.
-- The famdash hand-off ran as a real switch this time, unlike the 11-30 one that recorded `action = boot`; the cause of that one is still unknown.
-
-### Next session
-- famdash: `coredumpctl list` and `journalctl -u famdash | grep 'status=31'` (no entry expected after 2026-11-30 17:08:01); confirm nh prints a closure diff on the next deploy.
-- pi-hole: next weekly gravity run Sun 2026-12-06 04:00 EST; after its next reboot check blocked domains and the 17 clients.
-- Hermes proposal queue: rebuild gaming and run `hermes chat -Q -q` once to confirm a well-formed proposal.
-
-**Commits**: `31673b1..328674f` (9 non-merge commits, one from this conversation: `e5d79cc`)
-
-Secret-scan: clean (tree + 2,239 commits, all 6 `secrets/*.yaml` encrypted).
 
 ---
 
