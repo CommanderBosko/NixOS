@@ -63,6 +63,11 @@
   # Enforce full ASLR
   boot.kernel.sysctl."kernel.randomize_va_space" = 2;
 
+  # Hide kernel pointers from /proc/kallsyms, /proc/modules etc. for everyone,
+  # root included (kernel and systemd already set 1, which still shows root the
+  # addresses). Only root-run profilers/tracers lose kernel symbol resolution.
+  boot.kernel.sysctl."kernel.kptr_restrict" = 2;
+
   # Enable audit logging in the kernel
   boot.kernelParams = [ "audit=1" ];
 

@@ -20,6 +20,11 @@
     ./node-exporter.nix
   ];
 
+  # Keep SSH open on the LAN too (modules/ssh.nix is tailnet-only by default):
+  # these are headless, so if Tailscale is down the LAN is the only way in
+  # short of pulling the SD card.
+  services.openssh.openFirewall = true;
+
   # Onboard Wi-Fi (Broadcom CYW43455) and other firmware blobs.
   hardware.enableRedistributableFirmware = true;
 
