@@ -60,9 +60,9 @@
     gearlever # AppImage manager (was a flatpak)
     github-desktop
     gparted
-    imv
     kdePackages.kate
     kitty
+    loupe # Image viewer
     megasync
     onlyoffice-desktopeditors
     pipes
