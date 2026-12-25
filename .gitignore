@@ -17,6 +17,10 @@ dotfiles/bosko/claude/knowledge/raw/
 .claude/loops/**/output-*.md
 .claude/loops/**/memory-*.md
 
+# Type files Claude Code writes into a mod folder when it loads it.
+.claude/skills/rollout-hud/.claude-plugin/types/
+.claude/skills/rollout-hud/tsconfig.json
+
 # Claude Code per-machine state — never shared (settings.json IS tracked).
 .claude/settings.local.json
 .claude/scheduled_tasks.lock

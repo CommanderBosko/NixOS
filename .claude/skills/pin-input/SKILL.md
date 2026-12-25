@@ -101,18 +101,14 @@ Then ask the user to confirm via the **AskUserQuestion tool**, with options `Pro
 ### Temporary pin (lock file only)
 
 ```bash
-nix flake lock \
-  --update-input <name> \
-  --override-input <name> <pinned-url> \
-  --flake /home/bosko/NixOS
+nix flake lock /home/bosko/NixOS \
+  --override-input <name> <pinned-url>
 ```
 
 Example for nixpkgs pinned to a rev:
 ```bash
-nix flake lock \
-  --update-input nixpkgs \
-  --override-input nixpkgs github:nixos/nixpkgs/abc123def456 \
-  --flake /home/bosko/NixOS
+nix flake lock /home/bosko/NixOS \
+  --override-input nixpkgs github:nixos/nixpkgs/abc123def456
 ```
 
 Then record the pin so `/update` can see it. The lock alone can't show an override pin:
@@ -136,9 +132,7 @@ Use the full locked rev from `show-pin-state.sh`. Commit `.claude/temp-pins` tog
 2. Sync the lock file to match:
 
 ```bash
-nix flake lock \
-  --update-input <name> \
-  --flake /home/bosko/NixOS
+nix flake lock /home/bosko/NixOS
 ```
 
 ---
@@ -175,7 +169,7 @@ Close with a reminder matching the method chosen:
 
 **Permanent pin:**
 > This pin is now in `flake.nix`. Running `nix flake update` will NOT move past it.
-> To un-pin later, restore the original URL in `flake.nix` (`github:nixos/nixpkgs/nixos-unstable`) and run `nix flake lock --update-input nixpkgs --flake /home/bosko/NixOS`.
+> To un-pin later, restore the original URL in `flake.nix` (`github:nixos/nixpkgs/nixos-unstable`) and run `nix flake lock /home/bosko/NixOS`.
 
 Then suggest:
 
@@ -195,7 +189,7 @@ Do not run either of those automatically.
 
 ## Key constraints
 
-- Always use `--flake /home/bosko/NixOS` — do not rely on cwd.
+- Pass the flake path to `nix flake lock` as an argument (`/home/bosko/NixOS`) — it rejects `--flake` and `--update-input`. Do not rely on cwd.
 - Never modify `flake.nix` for a temporary pin — only `flake.lock` changes.
 - Never make any change without the user's explicit confirmation in Step 4.
 - Do not auto-commit or auto-rebuild — suggest it, do not invoke it.
