@@ -1,7 +1,7 @@
 """himalaya, as seen from Hermes's sandbox container.
 
 Not the real himalaya: it hands its arguments to the host's mail broker (it reads,
-moves to Trash, files data-broker mail into Folders/ and sends data-broker
+moves to Trash, files mail into Folders/ and sends data-broker
 letters; nothing else) over a unix socket (hosts/gaming/hermes-mail.nix) and
 prints what comes back. The container has no
 mail credential, only this socket.
@@ -17,7 +17,7 @@ def main():
     args = sys.argv[1:]
     if not args:
         sys.stderr.write(
-            "himalaya (read, move to Trash, file broker mail, send broker letters): mailbox list | envelope list "
+            "himalaya (read, move to Trash, file mail into Folders/, send broker letters): mailbox list | envelope list "
             "| envelope search QUERY... | message read ID | message delete -m MAILBOX ID... "
             "| mailbox create Folders/NAME | message move -m MAILBOX -t Folders/NAME ID... "
             "| protected-senders | send /workspace/FDB_HOME/outbox/NAME.eml... | send-status  "

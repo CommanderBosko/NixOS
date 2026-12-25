@@ -394,27 +394,13 @@ class BrokerTest(unittest.TestCase):
         self.assertEqual(self.file_into(mail, "5", source="Sent")[0], 0)
         self.assertEqual(mail.moved, [("Sent", "5", "Folders/Data Broker")])
 
-    def test_only_data_broker_mail_is_filed_and_the_whole_call_is_refused(self):
+    def test_ordinary_mail_is_filed_too(self):
         mail = self.broker_mail()
-        code, out, err = self.file_into(mail, "1", "2")
-        self.assertEqual((code, out), (2, ""))
-        self.assertIn("message 2 is not from or to the data-broker address", err)
-        self.assertNotIn(SENDER, err)
-        self.assertUntouched(mail)
-        self.assertEqual(len(mail.messages), 4)
-        self.assertEqual(self.file_into(mail, "2")[0], 2)
-        self.assertEqual(self.file_into(mail, "2", source="Folders/Home")[0], 4)
-        self.assertUntouched(mail)
-
-    def test_the_address_is_matched_whole_and_only_in_from_or_to(self):
-        mail = FakeMail({
-            ("INBOX", "1"): ("x@example.test", "me@example.test", "plain"),
-            ("INBOX", "2"): ('"%s" <x@example.test>' % SENDER, "me@example.test", "name"),
-            ("INBOX", "3"): ("x@example.test", "xx" + SENDER, "longer address"),
-        })
-        for message_id in ("1", "2", "3"):
-            self.assertEqual(self.file_into(mail, message_id)[0], 2, message_id)
-        self.assertUntouched(mail)
+        code, out, _ = self.file_into(mail, "2", destination="Folders/Financial/Receipts")
+        self.assertEqual(code, 0)
+        self.assertEqual(mail.moved, [("INBOX", "2", "Folders/Financial/Receipts")])
+        self.assertIn("friend@example.test", out)
+        self.assertIn("to Folders/Financial/Receipts: INBOX id 2", self.log)
 
     def test_mail_can_only_be_filed_into_the_users_own_folders(self):
         mail = self.broker_mail()
@@ -459,8 +445,9 @@ class BrokerTest(unittest.TestCase):
     def test_filing_never_overrides_the_protected_list(self):
         mail = FakeMail({("INBOX", "1"): ("ann@example.test", SENDER),
                          ("INBOX", "2"): (SENDER, "Bob <BOB@example.test>"),
-                         ("INBOX", "3"): ("Privacy <privacy@broker.test>", SENDER)})
-        for message_id in ("1", "2"):
+                         ("INBOX", "3"): ("Privacy <privacy@broker.test>", SENDER),
+                         ("INBOX", "4"): ("friend@example.test", "cy@example.test")})
+        for message_id in ("1", "2", "4"):
             code, _, err = self.file_into(mail, message_id)
             self.assertEqual(code, 3, message_id)
             self.assertIn("protected address", err)
@@ -474,16 +461,13 @@ class BrokerTest(unittest.TestCase):
         self.assertEqual(self.file_into(mail, "1")[0], 4)
         self.assertUntouched(mail)
         mail.fail_reads = False
-        for content in ("", "# nothing\n", "a@example.test\nb@example.test\n"):
-            self.from_path.write_text(content)
-            self.assertEqual(self.file_into(mail, "1")[0], 4, content)
-        self.from_path.unlink()
-        self.assertEqual(self.file_into(mail, "1")[0], 4)
-        self.assertUntouched(mail)
-        self.from_path.write_text(SENDER + "\n")
         setattr(broker, "PROTECTED_FILE", "")
         self.assertEqual(self.file_into(mail, "1")[0], 4)
         self.assertUntouched(mail)
+
+    def test_filing_does_not_need_the_sending_address(self):
+        self.from_path.unlink()
+        self.assertEqual(self.file_into(self.broker_mail(), "2")[0], 0)
 
     def test_failed_filing_says_what_may_have_moved(self):
         mail = self.broker_mail()

@@ -1,5 +1,5 @@
 """Mail broker for Hermes's sandbox container: it reads mail, moves it to Trash,
-files data-broker mail into the user's own folders and sends data-broker letters.
+files mail into the user's own folders and sends data-broker letters.
 
 Runs on the host as bosko, once per connection (systemd socket activation,
 Accept=yes; see hermes-mail.nix). The container holds no mail credential: it
@@ -47,7 +47,7 @@ batch is refused if any message is protected, and nothing moves. What moved
 (mailbox, id, From, date, subject) goes to the journal and back in the reply.
 
 `mailbox create Folders/NAME` and `message move -m MAILBOX -t Folders/NAME ID...`
-are for filing data-broker correspondence. Both only touch the user's own folders:
+are for filing mail into the user's own folders, and only touch those:
 NAME must start with "Folders/" (case-sensitive, no empty, "." or ".." parts), so
 a role folder (Inbox, Sent, Trash, Spam, Drafts, Archive, All Mail) and the
 Labels/ folders can neither be created nor moved into. himalaya's shared layer
@@ -56,10 +56,10 @@ folder that exists is whatever the server answers. At most FOLDER_CAP folders ar
 created in any rolling 24 hours (every attempt counts, in folders.jsonl beside the
 send ledger; exit 5 over it). A move takes at most MAX_FILE
 ids from one mailbox (not All Mail, which Bridge will not move out of), reads each
-message first and refuses the whole call, nothing moved, unless every message has
-the one address in $HERMES_MAIL_SEND_FROM in its From or To header, as delivered,
-case-insensitive: the letters it sent (their Sent copies) and the replies to
-them, never anyone's personal mail. The protected-address check applies as well.
+message first and refuses the whole call, nothing moved, if any message is
+protected. Any other message can be filed: asking the user before filing their
+own mail is up to Hermes's instructions (hermes-sandbox-AGENTS.md), nothing here
+checks it.
 Nothing is deleted: a moved message is in the other folder, in the same account.
 The journal gets one line per folder created and per message moved.
 
@@ -73,8 +73,8 @@ any delete or move added later is checked without any more wiring.
 
 Exit codes, for the agent on the other side of the socket:
   2  not permitted: not an allowed command, or a malformed one (no -m, too many
-     ids, a Trash or All Mail mailbox, a folder outside Folders/, a message that
-     is not data-broker mail); nothing to do with the list
+     ids, a Trash or All Mail mailbox, a folder outside Folders/); nothing to do
+     with the list
   3  protected: the request touches protected mail (or is a bulk clean); do not
      delete it, tell the user
   4  could not check: the list is missing or empty, or a message could not be
@@ -419,8 +419,7 @@ def guard(key, argv, run):
     """Raise unless argv, an allowed request, leaves protected senders' mail alone.
 
     Returns an audit line for each message a delete, a move to Trash or a move into
-    a Folders/ folder would touch. A move into Folders/ is also refused unless every
-    message is from or to the one address this broker sends as (data-broker mail).
+    a Folders/ folder would touch.
     """
     if key in BULK:
         raise Protected("bulk folder cleaning is not available while "
@@ -430,27 +429,20 @@ def guard(key, argv, run):
     if key not in BY_MESSAGE:
         return []
     mailbox_name, destination, positional = targets(argv)
-    filing = False
     if key == FILING:
         if destination is None:
             raise ValueError("wrong number of arguments")
-        filing = user_folder(destination)
-        if not filing and destination.lower().rsplit("/", 1)[-1] not in TRASH:
+        if (not user_folder(destination)
+                and destination.lower().rsplit("/", 1)[-1] not in TRASH):
             return []
     protected = load_protected(PROTECTED_FILE)
-    sender = load_sender() if filing else None
     audit = []
     for message_id in positional:
         message = read_message(run, mailbox_name, message_id)
-        found = message_addresses(message, message_id)
-        for role, address in found:
+        for role, address in message_addresses(message, message_id):
             if address in protected:
                 raise Protected("message %s is %s %s, a protected address"
                                 % (message_id, role, address))
-        if filing and sender not in {address for _, address in found}:
-            raise ValueError("message %s is not from or to the data-broker "
-                             "address, so it is not data-broker mail and is "
-                             "not filed; nothing was moved" % message_id)
         audit.append(describe(mailbox_name, message_id, message))
     return audit
 
@@ -803,7 +795,7 @@ def handle(args, run, commands=COMMANDS):
         return 5, "", "refused: daily limit: %s\n" % exc
     except Protected as exc:
         return 3, "", ("refused: %s; mail from or to protected addresses is "
-                       "never deleted\n" % exc)
+                       "never deleted or moved\n" % exc)
     except CannotCheck as exc:
         return 4, "", ("refused: %s, so nothing was changed. Tell the user; this "
                        "is not necessarily protected mail\n" % exc)
