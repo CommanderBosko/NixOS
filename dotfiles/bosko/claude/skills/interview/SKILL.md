@@ -86,11 +86,12 @@ Once confirmed, use the **AskUserQuestion** tool to ask what happens next, with 
 
 - **AskUserQuestion times out after 60s if the user is away.** A timeout is NOT an answer — never proceed as if defaults were accepted. On timeout, restate the same wave as plain numbered text with a recommended default per question so the user can answer asynchronously in one reply, and mark the interview as paused, not advanced.
 - **The well-scoped-fix exception in Rules above:** a single concrete fix with a clear, already-implied success criterion (a specific error, a known repro, a bounded diagnosis) qualifies for the shortcut; reserve the full ceremony for genuinely fuzzy, multi-part, or open-ended-scope requests.
-- The incidents behind both rules are in `references/gotchas.md`.
+- **Write every open item as a full question** in plain words, with its choices. Labels with fragments ("Q1", "Q2") do not read as questions.
+- The incidents behind these rules are in `references/gotchas.md`.
 
 ## References
 
-- `references/gotchas.md` — the 2026-07-02 timeout and 2026-07-07 Qt-fix cases behind the Gotchas above. Read it only if you need the background.
+- `references/gotchas.md` — the 2026-07-02 timeout, 2026-07-07 Qt-fix and 2026-12-06 fragment cases behind the Gotchas above. Read it only if you need the background.
 
 ## Assets
 
