@@ -1,0 +1,1 @@
+nixpkgs 23bf3288d87fd6d46b0f2ef6e7050b770839f5d6 unstable cdaea04 fails to build gnustep-base, proton-vpn, anki, fastmcp, python docs
