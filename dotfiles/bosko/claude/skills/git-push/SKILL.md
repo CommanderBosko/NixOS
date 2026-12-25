@@ -79,8 +79,8 @@ the PR title confirmation need judgment and stay here.
    - `--body-file <path>`: replaces the drafted body. If this session ran concrete checks (a dry-run,
      tests, a `flake-check`), write them under a `## Verification` heading in a temp file and pass it —
      list only checks that actually ran, never invent any — and keep the attribution line last.
-   - Exit code `2` (only possible with `--pr`) means the push succeeded but the PR step failed (`gh`
-     missing, not authenticated, or `gh pr create` rejected it). Show the script's error verbatim, tell
+   - Exit code `2` (with `--pr`, or from the protected-default-branch fallback below) means the push
+     succeeded but the PR step failed (`gh` missing, not authenticated, or `gh pr create` rejected it). Show the script's error verbatim, tell
      the user the branch is already pushed, and stop — don't retry in a loop or fall back to opening
      the PR by hand.
 
@@ -89,7 +89,9 @@ the PR title confirmation need judgment and stay here.
    on its own: it pushes the commits as a new `pr/<slug>-<sha>` branch, opens a PR with
    `gh pr create`, resets local `main` to `origin/main` (clean tree only) and stays on the PR
    branch. The PR is not merged automatically; merging is the `land-prs` skill's job. Report the PR
-   URL and tell the user to merge via land-prs. On the default branch nothing else changes — no PR
+   URL and tell the user to merge via land-prs. If `gh pr create` fails here the script exits `2`:
+   the commits are on `origin/pr/…` but **no PR exists**, so say nothing has landed; once `gh` works,
+   `push.sh execute --pr` on that branch opens it. On the default branch nothing else changes — no PR
    lookup happens (`--pr` is ignored there).
 
 6. Report: how many commits were pushed, the branch name, the remote URL (from step 5's output), and
@@ -102,7 +104,7 @@ the PR title confirmation need judgment and stay here.
 - NEVER force push (`--force` or `-f`) to `main` or `master` — warn the user if they request it
 - Only force push if the user explicitly requests it AND the branch is not main/master
 - Never merge a PR (no `gh pr merge`, no `--auto`) — this skill opens PRs only; merging is `land-prs`'s job
-- Opening a PR is opt-in: pass `--pr` only after the user chose **Proceed** (step 4) or asked for a PR by name. Never add it on your own initiative, and never call it from another skill's push step.
+- Opening a PR is opt-in: pass `--pr` only after the user chose **Proceed** (step 4) or asked for a PR by name. Never add it on your own initiative, and never call it from another skill's push step. One exception: retrying a protected-branch fallback whose PR step failed (exit `2`), since that run was already meant to open the PR.
 - Do not push if there are no commits ahead of origin (nothing to push) — `push.sh execute` enforces this too
 - If the push is rejected (non-fast-forward), explain why and suggest `git pull --rebase` rather than force pushing
 - Step 4's confirm-skip check is for a standalone push request reaching this skill directly. A skill whose own description/invocation already commits to pushing (e.g. `session-closer`'s end-of-session close, which is a "wrap up and push" ask by name) treats that invocation itself as the consent and doesn't re-ask here — that's intentional, not a gap in this skill's confirm logic.

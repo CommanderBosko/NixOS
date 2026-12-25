@@ -1,6 +1,6 @@
 ---
 name: diagnose-hung-game
-description: Run a structured diagnostic runbook when a Steam/Proton game on the gaming host freezes, hangs, or crashes. Use when the user says "game is frozen", "diagnose hung game", "why did X crash", "check game crash logs", "steam game not responding", or "game froze on gaming".
+description: Run a structured diagnostic runbook when a Steam/Proton game on the gaming host freezes, hangs, or crashes. Use when the user says "game is frozen", "diagnose hung game", "why did X crash", "check game crash logs", "steam game not responding", or "game froze on gaming". Also use when the Wanted app (Wine/Lutris) is stuck in a self-update loop or its tray icon keeps flickering.
 ---
 
 # Diagnose a Hung/Crashed Steam Game
@@ -8,6 +8,8 @@ description: Run a structured diagnostic runbook when a Steam/Proton game on the
 Runs the fixed diagnostic battery this project already uses to root-cause a frozen or
 crashed Steam/Proton game on the gaming host, then walks the game-specific crash-log
 locations that vary by engine. (Bucket: Utility)
+
+**Wanted's tray icon flickering (Wine self-update loop):** skip the steps below and follow `references/wanted-update-loop.md` — never delete the `msi*.tmp` files first.
 
 ## Arguments
 

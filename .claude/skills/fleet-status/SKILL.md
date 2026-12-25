@@ -1,8 +1,8 @@
 ---
 name: fleet-status
-description: Triggers when the user says "fleet status", "host status", "check all hosts", "are all hosts healthy", "status of every machine", "health check", or "sweep the hosts". Runs a read-only health sweep across every flakeHost in .claude/hosts.json and reports generation, failed units, staged generations, and reboot-pending.
+description: Triggers when the user says "fleet status", "host status", "check all hosts", "are all hosts healthy", "status of every machine", "health check", or "sweep the hosts". Runs a read-only health sweep across every flakeHost in .claude/hosts.json and reports generation, failed units, staged generations, reboot-pending, and whether each host is up to date with origin/main or needs a rebuild.
 model: haiku
-version: 0.2.0
+version: 0.3.0
 ---
 
 # Fleet Status
@@ -12,7 +12,7 @@ A one-shot, read-only health sweep of every flakeHost in `.claude/hosts.json`
 
 ## Arguments
 
-None — this skill takes no user-supplied arguments.
+None from the user. (The script accepts `--no-fetch` for offline use.)
 
 ## Instructions
 
@@ -26,14 +26,20 @@ None — this skill takes no user-supplied arguments.
      staged, e.g. via `nh os boot`, but not yet activated/rebooted), else `no`
    - **reboot** — `YES` if `/run/booted-system`'s kernel or initrd differs from
      `/run/current-system`'s (a switch changed them; only a reboot activates them), else `no`
+   - **main** — the commit the running system was built from against `origin/main` (fetched
+     first; same rules as `deploy-state`):
+     `current` (also `current(same-tree-commit)`: another commit with identical files, and
+     `current(N-behind,no-change-for-host)`: only docs or other hosts' files differ),
+     `REBUILD(N-behind)`, `ahead`, `diverged`, or `unknown(...)`. A `+dirty` suffix means the
+     build included uncommitted edits.
 
 2. Present a clean table, then a short interpretation. Example:
 
    ```
-   Host             Gen   Failed   Staged   Reboot   Uptime
-   gaming           834   none     no       no       2d 4h 1m
-   laptop           512   none     YES      no       0d 6h 12m
-   natalie-laptop   389   none     no       YES      1d 2h 0m
+   Host             Gen   Failed   Staged   Reboot   Main               Uptime
+   gaming           834   none     no       no       current            2d 4h 1m
+   laptop           512   none     YES      no       REBUILD(3-behind)  0d 6h 12m
+   natalie-laptop   389   none     no       YES      current            1d 2h 0m
    ```
 
 3. **Flag anything that needs attention**, in priority order:
@@ -42,6 +48,10 @@ None — this skill takes no user-supplied arguments.
      `nh os switch` for non-boot changes) will activate it.
    - **reboot YES** → the host is running a kernel/initrd it didn't boot with; a reboot is
      needed for those to take effect.
+   - **main REBUILD** → the host lacks commits that can change it (a file-level estimate). With
+     **staged YES** the newer generation may already hold them, so a reboot may be enough.
+     **diverged** → it runs something that is not on main. Use `deploy-state` for the commit and
+     file list, or `--exact` for `unknown(no-revision)`.
    - **UNREACHABLE host** → powered off or off-network; just report it, don't treat it as a
      failure of the sweep.
 
@@ -56,8 +66,9 @@ None — this skill takes no user-supplied arguments.
   If a host is added or dropped, update it there — not in the script, which consumes
   `hosts.json` as the source of truth.
 
-## Script
+## Scripts
 
-```
-.claude/skills/fleet-status/scripts/fleet-status.sh
-```
+- `.claude/skills/fleet-status/scripts/fleet-status.sh [--no-fetch]` — step 1. Sources
+  `deploy-state/scripts/deploy-state-lib.sh` for the `main=` column.
+- `.claude/skills/fleet-status/scripts/fleet-status.test.sh` — no args; hermetic (temp git
+  repo, ssh shim). Run it after editing the script or the library; no step calls it.

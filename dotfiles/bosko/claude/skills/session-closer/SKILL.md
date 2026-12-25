@@ -34,6 +34,9 @@ It resolves the baseline (the last `chore(session):` commit, falling back to
 `--since='midnight'` if none exists) and prints, labeled: commits since baseline, the diff
 against `origin/main` (unpushed changes), `git status`, and `git log --stat` since baseline.
 This gives you the *what*; STEP 2 reads the session transcript for the *why*.
+- Its first section is a **gh auth preflight**. On `GH AUTH FAILED`, tell the user **now**, before
+  the long work: the close cannot open (or land) a PR until they run `gh auth login -h github.com`.
+  Carry on with the docs meanwhile, and re-run `gh auth status` before STEP 6.
 - If the range spans more than the current conversation's work (e.g. several prior
   sessions were never closed), say so plainly and **only narrate what you actually did
   this session** — don't invent rationale for commits you weren't part of. Refresh the
@@ -50,22 +53,29 @@ This gives you the *what*; STEP 2 reads the session transcript for the *why*.
 Don't reconstruct the session from your live context window — it gets summarized and
 truncated as a conversation grows, so decisions, rationale, and surprises from early in
 the session may have scrolled out. The **JSONL transcript on disk is the complete,
-unsummarized record** of this session, so read it for the most accurate close.
+unsummarized record** of this session, so read it for the most accurate close. The script below
+already filters it: don't write your own parser for the raw files.
 
 Run the transcript subcommand (absolute path — same rule as Step 1's git-scan):
 
 ```bash
-~/.claude/skills/session-closer/scripts/scan-session.sh transcript <project-dir>
+~/.claude/skills/session-closer/scripts/scan-session.sh transcript <repo-root>
 ```
 
-It locates the current project's transcript dir, then checks when session-closer itself
+The argument is the repo root (default: cwd); the project's `~/.claude/projects/<slug>` transcript
+dir is accepted too. It locates the current project's transcript dir, then checks when session-closer itself
 last ran here (via the shared `find-last-skill-invocation.sh` helper) and reads **every**
 transcript touched since then — not just the live session's file — printing, per
-transcript and labeled: every user request (what was actually asked, in order) and your
-own narrative/decisions (assistant text, skipping tool calls). If session-closer has never
-run for this project before, it falls back to just the most-recently-modified `.jsonl`
-(the live session). Read the output **judiciously** — these files run to several MB, so
-don't let a truly huge multi-session dump flood context; skim for what matters.
+transcript and labeled: every user request and AskUserQuestion answer (what was actually
+asked and decided, in order) and your own narrative/decisions (assistant text). If
+session-closer has never run for this project before, it falls back to just the
+most-recently-modified `.jsonl` (the live session).
+
+Harness noise (skill bodies, system reminders, task notifications, command output) is left
+out and counted on each transcript's `--- filtered: ... ---` line. Long items are cut and,
+past about 100k characters, middle items omitted, each with a marker; `FULL=1` prints
+everything. If a marker hides something you need, rerun with `FULL=1` redirected to a
+scratch file and `Read` the part you want.
 
 Mine these for the decisions, dead-ends, and gotchas below — the transcript captures the
 *why* behind each commit, which git never records. If the close spans more than one
@@ -218,11 +228,17 @@ GitHub," unlike a bare "push" reaching `git-push` directly.)
 3. Push: run the git-push skill's `/home/bosko/.claude/skills/git-push/scripts/push.sh execute` (path pattern per `~/.claude/skills/lib/script-paths.md`; never `--force`, never `--no-verify`). It falls back to a PR branch when the default branch is protected; note the PR URL it prints for STEP 7.
 4. Confirm the push succeeded and report the final commit hash.
 
+**If the PR step fails** (`push.sh` exits `2`, `NO PR WAS OPENED`): the close commit is on
+`origin/pr/…` only and **has not landed**. Say exactly that, with the branch name and gh's error.
+If gh can be fixed now (the user runs `gh auth login -h github.com`), run `push.sh execute --pr` on
+that `pr/` branch (the one case where this skill passes `--pr`) and go on to STEP 7. If not, stop
+here: no retry loop; lead the report with NOT LANDED and give that command as the first next step.
+
 ---
 
 ## STEP 7 — Land the close PR
 
-Runs last. It applies only when STEP 6's `push.sh execute` fell back to a PR and printed a `…/pull/N` URL. Otherwise skip it and say why in the report: the close pushed straight to the default branch, there was nothing to push, or there is no remote.
+Runs last. It applies only when STEP 6 printed a `…/pull/N` URL (the PR fallback, or its successful retry). Otherwise skip it and say why in the report: the close pushed straight to the default branch, there was nothing to push, there is no remote, or the PR step failed (NOT LANDED).
 
 1. Invoke the `land-prs` skill with that PR's number (`${url##*/}`), e.g. `land-prs 67`. Always pass the number: bare `land-prs` discovers every open PR in the repo and offers to merge all of them, not just this close.
 2. Let `land-prs` run its own flow, including its AskUserQuestion merge confirmation and CI wait. STEP 6's "no confirmation needed" covers the push only, so don't pre-answer the merge gate.
@@ -266,7 +282,7 @@ reminders so you never re-list completed work as pending.
 
 ## Arguments
 
-None required — `<repo-root>` defaults to the current project (cwd) and `<project-dir>` is resolved by `scan-session.sh`. Optional env knobs for `rotate-project-state.sh`: `KEEP=<n>` (Current Project State blocks to keep, default 5), `KEEP_DECISIONS=<n>` (Recent Decisions entries, default 10), `KEEP_NEXT_STEPS=<n>` (Next Steps session blocks, default 5) and `DRY_RUN=1` (preview only).
+None required — `<repo-root>` defaults to the current project (cwd). Optional env knobs for `scan-session.sh transcript`: `FULL=1` (no cutting) and `TRANSCRIPT_MAX_CHARS=<n>` (size budget, default 100000). Optional env knobs for `rotate-project-state.sh`: `KEEP=<n>` (Current Project State blocks to keep, default 5), `KEEP_DECISIONS=<n>` (Recent Decisions entries, default 10), `KEEP_NEXT_STEPS=<n>` (Next Steps session blocks, default 5) and `DRY_RUN=1` (preview only).
 
 ## Gotchas
 
@@ -274,8 +290,9 @@ Hit an unexpected script path 404, a stale transcript cutoff, an oversized `proj
 
 ## Scripts
 
-- `scripts/scan-session.sh git-changes <repo-root>` — STEP 1's baseline resolution + diff/status/stat scan.
-- `scripts/scan-session.sh transcript <project-dir>` — STEP 2's transcript-location + user/assistant turn extraction, scoped to every transcript since session-closer's own last run (falls back to just the latest on a first-ever run).
+- `scripts/scan-session.sh git-changes <repo-root>` — STEP 1's gh auth preflight + baseline resolution + diff/status/stat scan.
+- `scripts/scan-session.sh transcript <repo-root>` — STEP 2's transcript-location + filtered user/assistant text (via `scripts/extract-transcript.py`), scoped to every transcript since session-closer's own last run (falls back to just the latest on a first-ever run).
+- `tests/test-scan-session.sh` — regression test for both, on synthetic transcripts and a stub `gh`. Run it after editing either script.
 - `scripts/rotate-session-summary.sh <repo-root>` — STEP 4's rotation.
 - `scripts/rotate-project-state.sh <repo-root>` — STEP 3's rotation of old `## Current Project State` blocks, `## Recent Decisions` entries and `## Next Steps` session blocks into one archive file per section (`KEEP`, `KEEP_DECISIONS`, `KEEP_NEXT_STEPS` to change the counts, `DRY_RUN=1` to preview). Goals and Known Issues are never rotated.
 - `tests/test-rotate-project-state.sh` — regression test for that script, on temp copies only: byte-exact losslessness, Goals/Known Issues untouched, idempotence, multi-round ordering. Run it after editing the script (`REAL_STATE=<path>` also exercises a real pre-rotation file).

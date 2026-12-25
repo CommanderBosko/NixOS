@@ -53,12 +53,36 @@ good 2026-12-03-a.md "Again" gaming docs
 check "close: an existing done/ name gets a timestamped copy" '"$SH" close 2026-12-03-a.md declined "dup" >/dev/null && [ "$(ls "$DONE" | grep -c "^2026-12-03-a")" = 2 ]'
 check "close: leaves no temp files behind" '[ -z "$(ls -A "$DONE" | grep "^\.close")" ]'
 
+check "update: no args exits 2" '"$SH" update >/dev/null 2>&1; [ $? = 2 ]'
+good u.md "Upd" gaming docs
+check "update: a proposal still pending is refused" '"$SH" update u.md implemented "x" >/dev/null 2>&1; [ $? = 1 ] && [ -f "$P/u.md" ] && [ ! -e "$DONE/u.md" ]'
+printf -- '## Outcome\n- status: fake\n## Notes\nkeep me\n' >>"$P/u.md"
+"$SH" close u.md needs-user "PR #2, not merged" >/dev/null
+cp "$DONE/u.md" "$TMP/u.orig"; chmod 640 "$DONE/u.md"
+check "update: a bad status is refused, file unchanged" '"$SH" update u.md merged "x" >/dev/null 2>&1; [ $? = 1 ] && cmp -s "$DONE/u.md" "$TMP/u.orig"'
+check "update: an empty note is refused, file unchanged" '"$SH" update u.md implemented >/dev/null 2>&1; [ $? = 1 ] && cmp -s "$DONE/u.md" "$TMP/u.orig"'
+check "update: sets the status and appends a dated line" '"$SH" update u.md implemented "merged
+and deployed \n" >/dev/null && grep -q "^- update: [0-9TZ:-]* needs-user -> implemented: merged and deployed \\\\n$" "$DONE/u.md" && [ "$(tail -n 4 "$DONE/u.md" | head -n 1)" = "- status: implemented" ]'
+check "update: keeps the close note, the body and a look-alike Outcome in it" 'grep -q "^- note: PR #2, not merged$" "$DONE/u.md" && grep -q "^- status: fake$" "$DONE/u.md" && grep -q "^keep me$" "$DONE/u.md" && [ "$(grep -c "^- update: " "$DONE/u.md")" = 1 ]'
+check "update: keeps the file mode" '[ "$(stat -c %a "$DONE/u.md")" = 640 ]'
+printf '\n## Follow-up\nby hand\n' >>"$DONE/u.md"
+check "update: a second one stays inside Outcome, before a later section" '"$SH" update u.md implemented "checked live" >/dev/null && [ "$(grep -n "checked live" "$DONE/u.md" | cut -d: -f1)" -lt "$(grep -n "^## Follow-up$" "$DONE/u.md" | cut -d: -f1)" ] && [ "$(grep -c "^- update: " "$DONE/u.md")" = 2 ] && grep -q "Z implemented: checked live$" "$DONE/u.md" && grep -q "^by hand$" "$DONE/u.md"'
+printf 'no outcome here\n' >"$DONE/plain.md"
+check "update: a done file without an Outcome is left alone" '"$SH" update plain.md stale "x" >/dev/null 2>&1; [ $? = 1 ] && [ "$(cat "$DONE/plain.md")" = "no outcome here" ]'
+printf '## Outcome\n- status: stale\n' >"$TMP/outside"; cp "$TMP/outside" "$TMP/outside.orig"; ln -s "$TMP/outside" "$DONE/sym.md"
+check "update: a symlink in done/ is refused, target untouched" '"$SH" update sym.md declined "x" >/dev/null 2>&1; [ $? = 1 ] && [ -L "$DONE/sym.md" ] && cmp -s "$TMP/outside" "$TMP/outside.orig"'
+check "update: path traversal refused" '"$SH" update ../x.md stale "x" >/dev/null 2>&1; [ $? = 1 ]'
+good max.md "Max" gaming docs; head -c $((65536 - $(stat -c %s "$P/max.md"))) /dev/zero | tr '\0' a >>"$P/max.md"
+check "update: works on a closed proposal that was at the size limit" '"$SH" close max.md needs-user "x" >/dev/null && "$SH" update max.md declined "y" >/dev/null'
+check "update: leaves no temp files behind" '[ -z "$(ls -A "$DONE" | grep "^\.update")" ]'
+
 mv "$P" "$TMP/real-pending"; ln -s "$TMP/real-pending" "$P"
 check "dirs: a symlinked pending/ is refused" '"$SH" list >/dev/null 2>&1; [ $? = 1 ]'
 rm "$P"; mv "$TMP/real-pending" "$P"
 mv "$DONE" "$TMP/real-done"; ln -s "$TMP/real-done" "$DONE"
 good z.md "z" gaming docs
 check "dirs: a symlinked done/ is refused and the proposal stays" '"$SH" close z.md stale "x" >/dev/null 2>&1; [ $? = 1 ] && [ -f "$P/z.md" ]'
+check "dirs: update through a symlinked done/ is refused" '"$SH" update u.md stale "x" >/dev/null 2>&1; [ $? = 1 ] && ! grep -q " -> stale: x$" "$TMP/real-done/u.md"'
 rm "$DONE"; mv "$TMP/real-done" "$DONE"
 mv "$HERMES_PROPOSALS_DIR" "$TMP/real-root"; ln -s "$TMP/real-root" "$HERMES_PROPOSALS_DIR"
 check "dirs: a symlinked inbox root is refused" '"$SH" list >/dev/null 2>&1; [ $? = 1 ]'

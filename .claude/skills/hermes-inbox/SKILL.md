@@ -37,7 +37,8 @@ In the commands below `P` means `/home/bosko/NixOS/.claude/skills/hermes-inbox/s
 6. **Check and open the PR.** Invoke `ship-nix-change` (it picks the checks the diff needs, then commits and pushes), then open the PR with the `git-push` skill. The PR body names the proposal file, lists each claim with its verdict, and states which live changes Hermes already made that the Nix change must converge with. **Never merge.**
    - Done-rule: checks green and a PR URL.
 
-7. **Close.** `P close <name> <implemented|declined|needs-user|stale> "<PR URL or reason>"` moves the file to `done/` with an Outcome section, which Hermes reads before filing a repeat.
+7. **Close.** `P close <name> <implemented|declined|needs-user|stale> "<PR URL or reason>"` moves the file to `done/` with an Outcome section, which Hermes reads before filing a repeat. For a PR, say in the note that it is not merged or deployed yet.
+   - **Later** (merged, deployed, abandoned, or a held proposal decided), even in another session: `P update <done-name> <status> "<what happened>"`. It sets the status and adds a dated line under the Outcome. `<done-name>` is the file `close` printed (a repeat gets a timestamped name). Never hand-edit `done/`.
 
 8. **Report** one line per proposal: verdict on its claims, what was left out of its account, PR URL or why it was held, and anything the user must do (a rebuild or deploy hand-off).
 
@@ -51,5 +52,5 @@ In the commands below `P` means `/home/bosko/NixOS/.claude/skills/hermes-inbox/s
 
 ## Scripts
 
-- `.claude/skills/hermes-inbox/scripts/proposals.sh <list|show|close> ...` — steps 1, 2 and 7. `list` and `show` are read-only; `close` moves one file to `done/` and appends the Outcome. Refuses symlinked inbox folders, symlinked or oversize files and names outside `[A-Za-z0-9._-]+.md`. Exit 0 ok, 1 refused, 2 usage.
+- `.claude/skills/hermes-inbox/scripts/proposals.sh <list|show|close|update> ...` — steps 1, 2 and 7. `list` and `show` are read-only; `close` moves one file to `done/` and appends the Outcome; `update` amends that Outcome in place. Refuses symlinked inbox folders, symlinked or oversize files and names outside `[A-Za-z0-9._-]+.md`. Exit 0 ok, 1 refused, 2 usage.
 - `.claude/skills/hermes-inbox/scripts/proposals.test.sh` — no args; runs the script against a temp inbox and a fixture `hosts.json`. Run it after editing `proposals.sh`; no step calls it.

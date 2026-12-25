@@ -6,7 +6,7 @@
 💾 Commits Pushed: [count]
 📝 Docs Updated: project-state.md, session-summary.md (+ README.md only if the project's shape changed)
 🚀 Pushed to: [origin/main | origin/pr/<slug>] ([commit hash])
-🔀 PR: [URL] — [merged ([merge sha]) | left open: [reason] | n/a, pushed direct]
+🔀 PR: [URL] — [merged ([merge sha]) | left open: [reason] | n/a, pushed direct | NOT LANDED: no PR, commit on origin/pr/<slug> ([reason])]
 
 🎯 Next Session Focus:
   - [top 2-3 next steps]

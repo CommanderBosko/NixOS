@@ -21,7 +21,7 @@ Parse from the user's request; all optional.
 
 1. Run `/home/bosko/NixOS/.claude/skills/deploy-state/scripts/deploy-state.sh [options] [host ...]` (absolute path; a bare `scripts/...` 404s). It fetches, probes each host without sudo (the local box directly, others over SSH), and prints one line per host plus detail for hosts that are behind.
 2. Read each host's status:
-   - **LIVE**: running commit = the ref. Say so, with the generation number and its timestamp.
+   - **LIVE**: running commit = the ref. Say so, with the generation number and its timestamp. A line saying **same-tree commit** is also live: the host was built from another commit whose files are identical (a PR head that has since merged). Say it is a same-tree commit; no rebuild is owed, even though `--exact` shows a different store path (the toplevel embeds the commit hash).
    - **BEHIND**: the host lacks the listed commits. Check the "files changed" line: files that are docs/CI/project-local skills, or that belong to another host, cannot change this one. If the last count ("that can change <host>") is 0, the host is effectively current even though its toplevel differs (the commit is embedded in the toplevel, so any commit changes it). Otherwise those listed files are **owed** to that host.
    - **AHEAD / DIVERGED**: the host runs something that is not main (a PR branch, say). Name the branch the script found.
    - **staged: YES**: a newer generation is built but not running; it needs a reboot (`nh os boot` only stages). Not live yet.
@@ -39,3 +39,5 @@ Parse from the user's request; all optional.
 ## Scripts
 
 - `.claude/skills/deploy-state/scripts/deploy-state.sh [--ref R | --pr N] [--exact] [--no-fetch] [host ...]` — step 1. Exit 0 with the report, 2 on a usage error or an unresolvable ref/host.
+- `.claude/skills/deploy-state/scripts/deploy-state-lib.sh` — the commit-vs-ref classification, sourced by `deploy-state.sh` and by `fleet-status`; no step runs it directly.
+- `.claude/skills/deploy-state/scripts/deploy-state.test.sh` — no args; hermetic (temp git repo, ssh shim). Run it after editing either script; no step calls it.

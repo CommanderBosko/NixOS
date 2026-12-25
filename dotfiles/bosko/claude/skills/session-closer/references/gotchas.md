@@ -87,3 +87,8 @@ Load this when a step fails unexpectedly: a script 404s, the transcript cutoff l
   (exit 1) before the worktree held any docs. Spell the file list out in the loop
   (`for f in README.md project-state.md ...; do`) or use an array (`F=(README.md ...)` and `"${F[@]}"`),
   and check each `cp` landed before restoring the main checkout with `git checkout -- <files>`.
+- **An invalid `gh` token used to surface only at the end** (NixOS): a close was pushed to a
+  `pr/*` branch, `gh pr create` failed, no PR was opened and the close never landed. STEP 1 now
+  runs a `gh auth status` preflight, and `push.sh` exits `2` with `NO PR WAS OPENED` (STEP 6). For
+  an older unlanded close, look for leftover branches with `git branch -r --list 'origin/pr/*'`
+  and check each with `gh pr list --head <branch> --state all`.

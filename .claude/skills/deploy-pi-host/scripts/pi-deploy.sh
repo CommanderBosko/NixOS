@@ -3,12 +3,14 @@
 # pi-deploy.sh — ship ONE committed config change to ONE already-migrated
 # Raspberry Pi (the single-host path of the deploy-pi-host skill). It never
 # deploys anything itself: 'build' only builds locally, 'cmd' only PRINTS the
-# hand-off command, 'verify' only reads over ssh.
+# hand-off command (--reboot also reads the boot id over ssh), 'verify' and
+# 'wait-reboot' only read over ssh.
 #
 # Usage:
 #   pi-deploy.sh build  <host> [--ip IP] [--dry-run]
 #   pi-deploy.sh cmd    <host> [--ip IP] [--mode switch|boot] [--reboot]
 #   pi-deploy.sh verify <host> [--ip IP] [--mode switch|boot] [--expect STORE_PATH]
+#   pi-deploy.sh wait-reboot <host> --boot-id ID [--ip IP] [--timeout SECS] [--interval SECS]
 #   pi-deploy.sh -h | --help
 #
 #   build   Pre-build <host>'s system toplevel on THIS machine, which must be
@@ -26,7 +28,9 @@
 #             nixos-rebuild <mode> --flake <repo>#<host> --target-host <user@ip> --elevate sudo --ask-elevate-password
 #           (the '--ask-sudo-password' alias is equivalent). --mode boot only
 #           stages the generation; --reboot prints the follow-up reboot
-#           hand-off (ssh -t <user@ip> sudo systemctl reboot) instead.
+#           hand-off (ssh -t <user@ip> sudo systemctl reboot) instead, after
+#           reading the current boot id (read-only ssh) and printing the
+#           matching 'wait-reboot' line as a comment.
 #   verify  Read-only ssh checks, one 'PASS|WARN|FAIL|INFO <check>: <detail>'
 #           line each, then 'RESULT: ...':
 #             current-system  /run/current-system equals the expected toplevel
@@ -37,6 +41,12 @@
 #             reboot          booted-system kernel/initrd/kernel-modules equal
 #                             current-system's, else WARN reboot pending
 #             uptime          INFO only
+#   wait-reboot
+#           After the user ran the reboot hand-off: poll over ssh until the host
+#           answers with a boot id other than --boot-id (the one it had before).
+#           Prints 'PASS reboot-wait: ...' (exit 0), or after --timeout seconds
+#           'FAIL reboot-wait: ...' saying whether it never rebooted or never
+#           came back (exit 1).
 #
 # Options:
 #   --ip IP          tailscale IP override (default: .tailscaleIp in hosts.json)
@@ -46,6 +56,9 @@
 #                    instead of re-evaluating the flake; verify only
 #   --dry-run        build only
 #   --reboot         cmd only
+#   --boot-id ID     wait-reboot only (required): the boot id before the reboot
+#   --timeout SECS   wait-reboot only: give up after this long (default 300, max 3600)
+#   --interval SECS  wait-reboot only: pause between polls (default 5, max 60)
 #
 # Environment:
 #   PI_ASSUME_BUILDER=yes|no   TEST-ONLY hook: skip the real "can this machine
@@ -70,10 +83,12 @@ Usage:
   pi-deploy.sh build  <host> [--ip IP] [--dry-run]
   pi-deploy.sh cmd    <host> [--ip IP] [--mode switch|boot] [--reboot]
   pi-deploy.sh verify <host> [--ip IP] [--mode switch|boot] [--expect STORE_PATH]
+  pi-deploy.sh wait-reboot <host> --boot-id ID [--ip IP] [--timeout SECS] [--interval SECS]
 
 build    pre-build the toplevel on the aarch64-capable builder (gaming); prints EXPECTED <path>
 cmd      print the single nixos-rebuild hand-off for the user's own terminal (--reboot: the reboot one)
 verify   read-only ssh checks: running == expected, no failed units, reboot pending?, uptime
+wait-reboot  poll over ssh until the host is back with a new boot id (ID: from 'cmd <host> --reboot')
 
 Exit codes: 0 ok, 1 check failed / refused, 2 usage error. See the header of this script.
 EOF
@@ -87,16 +102,20 @@ usage_err() {
 
 # ---- arguments --------------------------------------------------------------
 SUB="" HOST="" IP="" MODE="" EXPECT="" DRY=0 REBOOT=0
-IP_SET=0 MODE_SET=0 EXPECT_SET=0
+BOOT_ID="" TIMEOUT=300 INTERVAL=5
+IP_SET=0 MODE_SET=0 EXPECT_SET=0 BOOT_ID_SET=0 WAIT_SET=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help) usage; exit 0 ;;
-    --ip | --mode | --expect)
+    --ip | --mode | --expect | --boot-id | --timeout | --interval)
       [ $# -ge 2 ] || usage_err "$1 needs a value"
       case "$1" in
         --ip) IP="$2"; IP_SET=1 ;;
         --mode) MODE="$2"; MODE_SET=1 ;;
         --expect) EXPECT="$2"; EXPECT_SET=1 ;;
+        --boot-id) BOOT_ID="$2"; BOOT_ID_SET=1 ;;
+        --timeout) TIMEOUT="$2"; WAIT_SET=1 ;;
+        --interval) INTERVAL="$2"; WAIT_SET=1 ;;
       esac
       shift 2 ;;
     --dry-run) DRY=1; shift ;;
@@ -112,9 +131,9 @@ while [ $# -gt 0 ]; do
 done
 
 case "$SUB" in
-  build | cmd | verify) ;;
-  "") usage_err "missing subcommand (build, cmd or verify)" ;;
-  *) usage_err "unknown subcommand: $SUB (want build, cmd or verify)" ;;
+  build | cmd | verify | wait-reboot) ;;
+  "") usage_err "missing subcommand (build, cmd, verify or wait-reboot)" ;;
+  *) usage_err "unknown subcommand: $SUB (want build, cmd, verify or wait-reboot)" ;;
 esac
 [ -n "$HOST" ] || usage_err "missing <host>"
 [[ "$HOST" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || usage_err "bad host name: $HOST"
@@ -132,6 +151,15 @@ fi
 [ "$REBOOT" = 0 ] || [ "$SUB" = cmd ] || usage_err "--reboot only applies to cmd"
 [ "$EXPECT_SET" = 0 ] || [ "$SUB" = verify ] || usage_err "--expect only applies to verify"
 [ "$MODE_SET" = 0 ] || [ "$SUB" != build ] || usage_err "--mode does not apply to build (it builds the same toplevel either way)"
+[ "$MODE_SET" = 0 ] || [ "$SUB" != wait-reboot ] || usage_err "--mode does not apply to wait-reboot"
+[ "$BOOT_ID_SET" = 0 ] || [ "$SUB" = wait-reboot ] || usage_err "--boot-id only applies to wait-reboot"
+[ "$WAIT_SET" = 0 ] || [ "$SUB" = wait-reboot ] || usage_err "--timeout and --interval only apply to wait-reboot"
+if [ "$SUB" = wait-reboot ]; then
+  [ "$BOOT_ID_SET" = 1 ] || usage_err "wait-reboot needs --boot-id (printed by 'cmd <host> --reboot')"
+  [[ "$BOOT_ID" =~ ^[0-9a-fA-F-]{8,64}$ ]] || usage_err "bad --boot-id value: $BOOT_ID"
+  { [[ "$TIMEOUT" =~ ^[1-9][0-9]{0,3}$ ]] && [ "$TIMEOUT" -le 3600 ]; } || usage_err "--timeout must be 1-3600 seconds, got '$TIMEOUT'"
+  { [[ "$INTERVAL" =~ ^[1-9][0-9]?$ ]] && [ "$INTERVAL" -le 60 ]; } || usage_err "--interval must be 1-60 seconds, got '$INTERVAL'"
+fi
 
 # ---- shared checks ----------------------------------------------------------
 require_flake_host() {
@@ -140,6 +168,15 @@ require_flake_host() {
 }
 
 safe_word() { [[ "$1" =~ ^[A-Za-z0-9._/+@:-]+$ ]]; }
+
+# The Pi's boot id (new on every boot); fails if unreachable. ServerAlive* so a poll
+# cannot hang when the Pi goes down mid-session.
+read_boot_id() {
+  local id
+  id="$(ssh -o BatchMode=yes -o ConnectTimeout="${PI_SSH_TIMEOUT:-10}" -o ServerAliveInterval=5 -o ServerAliveCountMax=2 "$PI_TARGET" cat /proc/sys/kernel/random/boot_id 2>/dev/null)" || return 1
+  [[ "$id" =~ ^[0-9a-fA-F-]{8,64}$ ]] || return 1
+  printf '%s\n' "$id"
+}
 
 # ---- build ------------------------------------------------------------------
 refuse_builder() {
@@ -194,7 +231,14 @@ cmd_cmd() {
     pi_die "repo, host or target contains characters that would need shell quoting; refusing to print a command for it"
   fi
   if [ "$REBOOT" = 1 ]; then
-    echo "# Hand-off: run this in YOUR OWN terminal (no '!' prefix: sudo needs a TTY to ask for the password). It reboots $PI_NAME; expect it back on the tailnet about 30 s after power-on, then re-run: pi-deploy.sh verify $PI_NAME"
+    local id ip_arg=""
+    [ "$IP_SET" = 0 ] || ip_arg=" --ip $IP"
+    echo "# Hand-off: run this in YOUR OWN terminal (no '!' prefix: sudo needs a TTY to ask for the password). It reboots $PI_NAME; expect it back on the tailnet about 30 s after power-on."
+    if id="$(read_boot_id)"; then
+      echo "# Once it has run: pi-deploy.sh wait-reboot $PI_NAME --boot-id $id$ip_arg   then: pi-deploy.sh verify $PI_NAME$ip_arg"
+    else
+      echo "# WARN could not read $PI_NAME's boot id (unreachable?), so wait-reboot cannot be used; after the reboot run: pi-deploy.sh verify $PI_NAME$ip_arg"
+    fi
     echo "ssh -t $PI_TARGET sudo systemctl reboot"
     return 0
   fi
@@ -307,6 +351,30 @@ cmd_verify() {
   finish
 }
 
+# ---- wait-reboot (read-only) ------------------------------------------------
+cmd_wait_reboot() {
+  local start=$SECONDS id last=""
+  while :; do
+    if id="$(read_boot_id)"; then
+      if [ "$id" != "$BOOT_ID" ]; then
+        echo "PASS reboot-wait: $PI_NAME is back with a new boot id after $((SECONDS - start))s"
+        return 0
+      fi
+      last=old
+    else
+      last=down
+    fi
+    [ $((SECONDS - start)) -lt "$TIMEOUT" ] || break
+    sleep "$INTERVAL"
+  done
+  if [ "$last" = old ]; then
+    echo "FAIL reboot-wait: $PI_NAME still has the old boot id after ${TIMEOUT}s: it has not rebooted (did the hand-off run?)"
+  else
+    echo "FAIL reboot-wait: $PI_NAME did not come back over ssh within ${TIMEOUT}s (check power and the tailnet, or wait and re-run)"
+  fi
+  return 1
+}
+
 # ---- dispatch ---------------------------------------------------------------
 pi_load "$HOST" "$IP"
 pi_require_aarch64
@@ -315,4 +383,5 @@ case "$SUB" in
   build) cmd_build ;;
   cmd) cmd_cmd ;;
   verify) cmd_verify ;;
+  wait-reboot) cmd_wait_reboot ;;
 esac

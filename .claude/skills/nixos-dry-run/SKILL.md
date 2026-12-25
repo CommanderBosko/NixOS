@@ -2,7 +2,7 @@
 name: nixos-dry-run
 description: This skill should be used when the user wants to "dry run", "preview rebuild", "see what would change", "check config", "test build", or "see changes before applying". Use it to preview what nh os boot would change without writing anything to the system.
 model: haiku
-version: 0.2.0
+version: 0.3.0
 ---
 
 # NixOS Dry-Run Preview
@@ -33,13 +33,13 @@ None — this skill takes no user-supplied arguments.
 
 5. This skill is safe to invoke without confirmation — it does not modify any system state.
 
-6. After the diff, the script also prints a `RECOMMENDATION:` line — either `switch` or `boot` —
-   based on keyword heuristics over the diff (kernel/initrd/bootloader/firmware → always `boot`;
-   display-manager/graphics-driver/compositor → `boot` to avoid crashing the live session;
-   otherwise → `switch`, since it's safe to apply immediately with no reboot needed). Surface
-   this recommendation and its reason to the user in your summary. **Do not run `nh os switch`
-   or `nh os boot` yourself** — this skill stays read-only; hand the actual apply step to the
-   user to run themselves (see sudo-gated steps note below).
+6. After the diff, the script also prints `RECOMMENDATION: boot` — `nh os boot` then reboot is
+   this repo's normal flow. Lead with that. Only when the script adds an `Optional:` line
+   (no kernel/initrd/bootloader/firmware or display-manager/graphics-driver/compositor keywords
+   in the diff), mention `nh os switch` after it, as a safe alternative if the user wants the
+   change live now; otherwise don't offer `switch`. Give the script's reason in your summary.
+   **Do not run `nh os switch` or `nh os boot` yourself** — this skill stays read-only; hand
+   the apply step to the user (see Gotchas).
 
 ## Script
 
@@ -47,9 +47,11 @@ None — this skill takes no user-supplied arguments.
 /home/bosko/NixOS/.claude/skills/nixos-dry-run/scripts/dry-run.sh
 ```
 
+`scripts/dry-run.test.sh` tests it with a stub `nh`; run it after editing the script.
+
 ## Gotchas
 
-- **Never run the recommended `nh os switch`/`nh os boot` from this skill.** Both are
+- **Never run `nh os switch`/`nh os boot` from this skill.** Both are
   privileged, live-system actions; per this repo's standing rule, hand off any switch/apply
   step to the user rather than attempting it via Bash.
 

@@ -8,10 +8,11 @@
 
 Unchanged: <inputs, or "none">. (On "Nothing to do", replace the table with "none".)
 
-## Eval verdict
+## Eval and build verdicts
 
 - `nix flake check` (`flake-check`): <passed | failed + the error>
 - `deep-eval-check`: <N passed, M failed (of N+M)> — one PASS/FAIL line per host
+- `build-desktops.sh`: <BUILD PASS | BUILD FAIL + failing packages | not run (why)>
 
 ## Final state
 
@@ -20,4 +21,4 @@ Unchanged: <inputs, or "none">. (On "Nothing to do", replace the table with "non
   <remote>/<branch>. No switch/boot run.
 - **Nothing to do** — `nix flake update` produced no `flake.lock` change.
 - **Reverted** — `flake.lock` restored to its previous state. Offending input: <input>
-  (<what broke>). Apply later via `/fleet-rollout` once it's healthy.
+  (<what broke: eval or build, and which packages>). Apply later via `/fleet-rollout` once it's healthy.

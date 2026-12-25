@@ -1,10 +1,10 @@
 # nixos-dry-run gotchas
 
-- **The switch/boot recommendation is a keyword heuristic, not exhaustive.** It scans the raw
+- **Whether `switch` is offered is a keyword heuristic, not exhaustive.** It scans the raw
   diff text for package-name substrings (`nvidia`, `sddm`, `niri`, `linux-`, etc.), so it can
   miss changes that don't show up under those names (e.g. a security-critical config change
   wrapped in a differently-named derivation) or a low-risk service that happens to have a
-  session-risk keyword in an unrelated path. Treat it as a strong default suggestion, not an
+  session-risk keyword in an unrelated path. Treat the "also safe" note as a strong hint, not an
   infallible verdict — still show the user the underlying diff.
 
 - **`nh os boot --dry`'s output is a redrawing TUI tree**, not a flat log — most of it is
