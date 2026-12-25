@@ -123,26 +123,37 @@ let
       "application/x-mobipocket-ebook"
     ];
 
-    # Images -> imv (full mimetype list taken from imv's own .desktop
-    # file; not KDE/ksycoca-reliant, unlike Gwenview)
-    "imv.desktop" = [
-      "image/x-farbfeld"
-      "image/tiff"
-      "image/tiff-fx"
-      "image/png"
-      "image/x-png"
-      "image/jpeg"
-      "image/jpg"
-      "image/pjpeg"
-      "image/svg+xml"
-      "image/gif"
+    # Images -> Loupe (mimetypes from its own .desktop file, plus image/heif,
+    # which it declares only as image/heic)
+    "org.gnome.Loupe.desktop" = [
       "image/bmp"
-      "image/x-bmp"
-      "image/heif"
-      "image/avif"
-      "image/jxl"
+      "image/gif"
+      "image/jpeg"
+      "image/png"
+      "image/apng"
+      "image/tiff"
       "image/webp"
+      "image/avif"
+      "image/heic"
+      "image/heif"
+      "image/jxl"
+      "image/svg+xml"
+      "image/svg+xml-compressed"
+      "image/jp2"
+      "image/x-jp2-codestream"
       "image/qoi"
+      "image/x-qoi"
+      "image/vnd.microsoft.icon"
+      "image/x-dds"
+      "image/x-exr"
+      "image/x-tga"
+      "image/x-win-bitmap"
+      "image/x-portable-anymap"
+      "image/x-portable-bitmap"
+      "image/x-portable-graymap"
+      "image/x-portable-pixmap"
+      "image/x-xbitmap"
+      "image/x-xpixmap"
     ];
 
     # Folders -> Thunar

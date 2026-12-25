@@ -12,7 +12,7 @@ Add or change a declarative default-application association in `dotfiles/common/
 
 Parse from the user's request:
 
-- **App** (required) — the application that should become the default, e.g. `zathura`, `xarchiver`, `imv`.
+- **App** (required) — the application that should become the default, e.g. `zathura`, `xarchiver`, `loupe`.
 - **File type(s)** (required) — what kind of file(s) should open with it, e.g. "PDFs", "zip files", "images". Can be described loosely; Step 1 resolves it to real MIME types.
 
 ## Step 1 — Resolve the app's real .desktop file and MimeTypes — never guess
@@ -67,4 +67,4 @@ Report the verified result to the user. Remind them a rebuild (`rebuild-boot` + 
 ## Gotchas
 
 - `xdg.mimeApps` in Home Manager does not force-overwrite `~/.config/mimeapps.list` or `~/.local/share/applications/mimeapps.list` by default. `dotfiles/common/configs/mimeapps.nix` already sets `xdg.configFile."mimeapps.list".force = true;` and `xdg.dataFile."applications/mimeapps.list".force = true;` (added 2026-07-17) — if that block is ever removed or this option is reintroduced fresh in a different file, a real pre-existing `mimeapps.list` on a live host will block activation with `Existing file ... would be clobbered` without it.
-- Some KDE apps' file-opening/"Open With" behavior depends on `ksycoca` (KDE's service database), which niri never keeps valid since it doesn't run `kded6` — a correct `mimeapps.list` entry can still silently fail to resolve for those apps even though `xdg-open`/`xdg-mime query default` report the correct default. This repo's current default-app stack (Kate, xarchiver, zathura, imv, Thunar, VLC) was deliberately chosen to avoid this class of app — verify a new candidate app doesn't reintroduce a KDE/`ksycoca` dependency before defaulting to it.
+- Some KDE apps' file-opening/"Open With" behavior depends on `ksycoca` (KDE's service database), which niri never keeps valid since it doesn't run `kded6` — a correct `mimeapps.list` entry can still silently fail to resolve for those apps even though `xdg-open`/`xdg-mime query default` report the correct default. This repo's current default-app stack (Kate, xarchiver, zathura, Loupe, Thunar, VLC) was deliberately chosen to avoid this class of app — verify a new candidate app doesn't reintroduce a KDE/`ksycoca` dependency before defaulting to it.
