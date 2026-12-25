@@ -27,7 +27,8 @@ ds_classify() {
   elif [ "$(git rev-parse "$base^{commit}")" = "$ref" ]; then echo LIVE
   # Same files, other commit (a PR-branch head after its merge or squash). Must come
   # before the ancestor tests: a PR head is an ancestor of its merge commit.
-  elif [ "$(git rev-parse "$base^{tree}")" = "$(git rev-parse "$ref^{tree}")" ]; then echo SAME-TREE
+  # Clean builds only: a -dirty build holds edits its commit does not.
+  elif [ "$rev" = "$base" ] && [ "$(git rev-parse "$base^{tree}")" = "$(git rev-parse "$ref^{tree}")" ]; then echo SAME-TREE
   elif git merge-base --is-ancestor "$base" "$ref"; then echo BEHIND
   elif git merge-base --is-ancestor "$ref" "$base"; then echo AHEAD
   else echo DIVERGED

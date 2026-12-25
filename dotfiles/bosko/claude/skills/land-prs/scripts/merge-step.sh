@@ -23,9 +23,9 @@
 #                                         "origin/main=<tree> tip=<tree>"; exit 1 plus a diff stat if
 #                                         they differ, 4 if they could not be compared
 #   merge-step.sh sync-main             — git checkout main, fast-forward it to origin/main (as last
-#                                         fetched), print the log. Exit 1, forcing nothing, on
-#                                         uncommitted changes to tracked files, a failed checkout or
-#                                         a refused fast-forward
+#                                         fetched), print the log. Exit 1, forcing nothing, on a
+#                                         failed checkout or a refused fast-forward (including
+#                                         uncommitted changes that either would overwrite)
 #   merge-step.sh delete-local B [B...] — git branch -d each B that exists locally (never -D)
 #   merge-step.sh remote-heads B [B...] — print which of the B still exist on origin (read-only)
 #   merge-step.sh delete-remote B [B...] — git push origin --delete B...; run it as its own Bash call
@@ -234,14 +234,6 @@ case "$MODE" in
     ;;
   sync-main)
     [ "$#" -eq 0 ] || usage
-    if ! dirty="$(git status --porcelain --untracked-files=no)"; then
-      echo "sync-main: git status failed, nothing changed" >&2
-      exit 1
-    fi
-    if [ -n "$dirty" ]; then
-      printf 'sync-main: uncommitted changes, nothing changed:\n%s\n' "$dirty" >&2
-      exit 1
-    fi
     if ! git checkout -q main; then
       echo "sync-main: git checkout main failed, nothing forced" >&2
       exit 1

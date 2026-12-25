@@ -39,7 +39,7 @@ Land one open PR or a stacked chain of them on `main` with merge commits, then v
    - **Exit 1** (`trees DIFFER`, then a diff stat), for example because `main` moved on independently: show the user the diff stat. Don't carry on silently.
    - **Exit 4**: nothing was compared (the fetch failed or a ref is missing). Stop and report.
 
-5. **Sync local main.** Run `/home/bosko/.claude/skills/land-prs/scripts/merge-step.sh sync-main`. It checks out `main`, fast-forwards it to `origin/main` and prints the log. **Exit 1** means it found uncommitted changes to tracked files, the checkout failed, or the fast-forward was refused because local `main` has diverged. Stop and report. Never force it.
+5. **Sync local main.** Run `/home/bosko/.claude/skills/land-prs/scripts/merge-step.sh sync-main`. It checks out `main`, fast-forwards it to `origin/main` and prints the log. **Exit 1** means the checkout failed or the fast-forward was refused, because local `main` has diverged or uncommitted changes would be overwritten. Stop and report. Never force it.
 
 6. **Delete the merged branches locally.** Run `/home/bosko/.claude/skills/land-prs/scripts/merge-step.sh delete-local <branches>` with every chain head branch. It skips branches that don't exist locally and runs `git branch -d` on the rest. `-d` refuses unmerged branches. If it refuses one (the script exits 1), report it rather than escalating to `-D`.
 

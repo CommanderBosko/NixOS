@@ -176,7 +176,9 @@ class Transcript:
         for block in content or []:
             if block.get("type") == "text":
                 text = block.get("text", "")
-                if text.strip() not in self.queued:
+                if text.strip() in self.queued:
+                    self.queued.discard(text.strip())  # one echo per queued prompt
+                else:
                     self.user_text(text, entry, origin)
             elif block.get("type") == "tool_result":
                 self.tool_result(block, entry)

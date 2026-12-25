@@ -62,7 +62,7 @@ s() { g rev-parse --short=7 "$1"; }
 
 run "$N";        eq "exit code" "$RC" 0; has "same commit is LIVE" "$OUT" "LIVE  running $(s "$N") = origin/main"; lacks "no same-tree note" "$OUT" "same-tree"
 run "$Q";        has "squash head is LIVE" "$OUT" "LIVE  running $(s "$Q"), a same-tree commit"; lacks "not DIVERGED" "$OUT" "DIVERGED"
-run "$Q-dirty";  has "dirty same-tree keeps the warning" "$OUT" "DIRTY tree"; has "dirty same-tree is LIVE" "$OUT" "LIVE  running"
+run "$Q-dirty";  has "dirty same-tree keeps the warning" "$OUT" "DIRTY tree"; lacks "dirty same-tree is not LIVE" "$OUT" "LIVE  running"
 g update-ref refs/remotes/origin/main "$M"
 run "$P";        has "PR head of a merge commit is LIVE, not BEHIND" "$OUT" "a same-tree commit"; lacks "no BEHIND" "$OUT" "BEHIND"
 g update-ref refs/remotes/origin/main "$N"

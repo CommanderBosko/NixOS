@@ -28,7 +28,7 @@ case "${1:-}" in
 esac
 cd "$REPO" || exit 2
 if [ "$FETCH" = 1 ]; then
-  GIT_TERMINAL_PROMPT=0 git fetch -q origin 2>/dev/null || echo "warn: git fetch failed, using the last fetched origin/main" >&2
+  GIT_TERMINAL_PROMPT=0 timeout 20 git fetch -q origin 2>/dev/null || echo "warn: git fetch failed, using the last fetched origin/main" >&2
 fi
 REF_SHA="$(git rev-parse --verify -q 'origin/main^{commit}')" || REF_SHA=""
 

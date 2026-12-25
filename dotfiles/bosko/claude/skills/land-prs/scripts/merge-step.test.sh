@@ -178,22 +178,25 @@ git_run 0 verify-tree feat   # passes only if it fetched: origin/main was stale
 grep -q "^origin/main=[0-9a-f]\{7\} tip=[0-9a-f]\{7\} (feat)$" <<<"$OUT" || fail "verify-tree: missing tree line"
 grep -qx "trees match" <<<"$OUT" || fail "verify-tree: clean merge should match"
 
-# sync-main: an uncommitted change to a tracked file stops it before anything moves
+# sync-main: an uncommitted change that checkout would overwrite stops it before anything moves
 before="$(g work rev-parse main)"
-echo dirty >>"$T/work/base"
+echo dirty >>"$T/work/feature"
 git_run 1 sync-main
-grep -q "uncommitted changes" <<<"$OUT" || fail "sync-main dirty: missing message"
+grep -q "git checkout main failed" <<<"$OUT" || fail "sync-main dirty: missing message"
 [ "$(g work branch --show-current)" = feat ] || fail "sync-main dirty: switched branch anyway"
 [ "$(g work rev-parse main)" = "$before" ] || fail "sync-main dirty: main moved"
-grep -qx dirty "$T/work/base" || fail "sync-main dirty: the change was lost"
-g work checkout -q -- base
+grep -qx dirty "$T/work/feature" || fail "sync-main dirty: the change was lost"
+g work checkout -q -- feature
 
-# an untracked file is not a reason to stop
+# unrelated uncommitted and untracked files are not a reason to stop
+echo dirty >>"$T/work/base"
 echo x >"$T/work/untracked"
 git_run 0 sync-main
 [ "$(g work branch --show-current)" = main ] || fail "sync-main: not on main"
 [ "$(g work rev-parse main)" = "$(g work rev-parse origin/main)" ] || fail "sync-main: main not at origin/main"
 grep -q "merge feat" <<<"$OUT" || fail "sync-main: missing log output"
+grep -qx dirty "$T/work/base" || fail "sync-main: an unrelated change was lost"
+g work checkout -q -- base
 
 # the tip only exists on origin
 g work branch -q -D feat

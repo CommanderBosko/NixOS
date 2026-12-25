@@ -125,7 +125,7 @@ REMOTE
   # nix colours the size deltas even without a TTY; drop the escape codes.
   diff="$(sed '1,/^DIFF$/d' <<<"$out" | sed 's/\x1b\[[0-9;]*m//g')"
 
-  if [ "$current" = "$path" ]; then
+  if [ "$current" = "$path" ] && [ "$profile" = "$path" ]; then
     echo "STATE $H already-running: nothing to apply"
     return 0
   fi
