@@ -1,0 +1,6 @@
+{
+  "name": "rollout-hud",
+  "version": "0.1.0",
+  "description": "nom-style progress pane for fleet rollouts, fed by fleet-rollout/scripts/hud.sh",
+  "types": "./types/index.d.ts"
+}

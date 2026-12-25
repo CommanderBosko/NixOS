@@ -86,6 +86,23 @@ The host this loop runs on is the **local** host — deploy it with `nh os boot`
 `nixos-rebuild boot|switch --target-host`. Steps 5/5b hand every host's deploy and reboot off
 to the user (none has passwordless sudo). Resolve which is local with `hostname` at run start.
 
+## Progress HUD
+
+Keep the nom-style pane current for the whole run. It is the mod in `.claude/skills/rollout-hud/`,
+loaded automatically in this repo (`/rollout-hud` reopens it), and it redraws from the state file
+that `H=/home/bosko/NixOS/.claude/skills/fleet-rollout/scripts/hud.sh` writes. It is display
+only: a failed HUD call never blocks or changes the rollout.
+
+- **Start** (after Step 1): `$H init "fleet-rollout · <mode>" <host>...` in rollout order, then
+  set what doesn't apply to `skip`: `cleanup` for every host Step 6b skips, `reboot` for the
+  local host (boot mode) or every host (switch mode).
+- **Step 3:** `$H step flake-check|deep-eval run|done|fail`.
+- **Per host:** `$H host <host> <phase> run|done|fail`, with phases `build` (Step 4), `deploy`
+  (5), `reboot` (5b), `sweep` (6) and `cleanup` (6b). Parallel jobs may call it at once.
+- **Every hand-off:** set the phase to `you` and `$H say "your turn: <what to run>"`; clear it
+  with `$H say` once the user confirms.
+- **End of run**, done or blocked: `$H finish`.
+
 ## Steps
 
 For each step: read its done-rule FIRST. In Training Mode ON, if the done-rule already
@@ -263,5 +280,6 @@ is recommended.
 
 ## Files
 
+- `scripts/hud.sh` — writes the HUD state (Progress HUD); `scripts/hud.test.sh` tests it.
 - `assets/output-template.md` — shape of `output-<today>.md` (End-of-run).
 - `assets/memory-template.md` — shape of `memory-<today>.md` (End-of-run).
