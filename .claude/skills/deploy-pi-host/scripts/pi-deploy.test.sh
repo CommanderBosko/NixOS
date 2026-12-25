@@ -64,6 +64,12 @@ case "$cmd" in
   "systemctl --failed --plain --no-legend") cat "$FX/failed" ;;
   "readlink -f /run/booted-system /run/booted-system/kernel /run/current-system/kernel "*) cat "$FX/booted" ;;
   "cat /proc/uptime") cat "$FX/uptime" ;;
+  "cat /proc/sys/kernel/random/boot_id")
+    # one line of $FX/boot_ids per call, the last one repeating; DOWN = unreachable
+    id="$(head -n1 "$FX/boot_ids")"
+    [ "$(wc -l <"$FX/boot_ids")" -le 1 ] || sed -i 1d "$FX/boot_ids"
+    [ "$id" != DOWN ] || exit 255
+    echo "$id" ;;
   *) echo "UNEXPECTED ssh $cmd" >>"$CALLS"; exit 97 ;;
 esac
 SHIM
@@ -89,8 +95,11 @@ export HOSTS_JSON="$TMP/hosts.json" PI_REPO="/repo" PI_BACKUP_ROOT="$TMP/bk" PI_
 # --- harness -------------------------------------------------------------------
 EXP="/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-mypi-26.11"
 OLD="/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-nixos-system-mypi-26.11"
+BOOT1="11111111-1111-1111-1111-111111111111"
+BOOT2="22222222-2222-2222-2222-222222222222"
 reset_fx() {
   rm -f "$FX"/*
+  printf '%s\n' "$BOOT1" >"$FX/boot_ids"
   printf '%s\n' "$EXP" >"$FX/expected"
   printf '%s\n' "$EXP" >"$FX/built"
   printf '%s\n' "$EXP" >"$FX/current"
@@ -200,6 +209,16 @@ has "ip override reaches --target-host" "$OUT" "--target-host bosko@100.7.7.7 "
 invoke cmd mypi --reboot
 eq "reboot hand-off is one command line" "$(printf '%s\n' "$OUT" | grep -vc '^#')" 1
 eq "reboot hand-off command" "$(printf '%s\n' "$OUT" | grep -v '^#')" "ssh -t bosko@100.2.2.2 sudo systemctl reboot"
+has "reboot hand-off names the wait-reboot line with the current boot id" "$OUT" "pi-deploy.sh wait-reboot mypi --boot-id $BOOT1 "
+eq "reboot hand-off reads the boot id once" "$(nlines "$(cat "$CALLS")" 'boot_id$')" 1
+invoke cmd mypi --reboot --ip 100.7.7.7
+has "ip override carries into wait-reboot" "$OUT" "--boot-id $BOOT1 --ip 100.7.7.7"
+touch "$FX/ssh_down"
+invoke cmd mypi --reboot
+eq "unreachable Pi still gets the hand-off" "$RC" 0
+has "unreadable boot id warns" "$OUT" "WARN could not read mypi's boot id"
+lacks "no wait-reboot line without a boot id" "$OUT" "--boot-id"
+reset_fx
 invoke cmd gaming;                    eq "cmd refuses a non-Pi" "$RC" 1
 invoke cmd oldpi;                     eq "cmd refuses a non-flake Pi" "$RC" 1
 PI_REPO='/re po' invoke cmd mypi;     eq "cmd refuses a repo path that needs quoting" "$RC" 1
@@ -276,6 +295,40 @@ reset_fx
 
 invoke verify gaming;                 eq "verify refuses a non-Pi" "$RC" 1
 invoke verify oldpi;                  eq "verify refuses a non-flake Pi" "$RC" 1
+
+# --- wait-reboot ----------------------------------------------------------------
+reset_fx
+printf '%s\n' "$BOOT2" >"$FX/boot_ids"
+invoke wait-reboot mypi --boot-id "$BOOT1"
+eq "new boot id rc" "$RC" 0; has "new boot id PASS" "$OUT" "PASS reboot-wait: mypi is back with a new boot id"
+
+printf '%s\n' DOWN "$BOOT1" "$BOOT2" >"$FX/boot_ids"
+invoke wait-reboot mypi --boot-id "$BOOT1" --interval 1 --timeout 30
+eq "down, then old id, then new id rc" "$RC" 0; has "polls through to PASS" "$OUT" "PASS reboot-wait:"
+eq "three polls" "$(nlines "$(cat "$CALLS")" 'boot_id$')" 3
+
+printf '%s\n' "$BOOT1" >"$FX/boot_ids"
+invoke wait-reboot mypi --boot-id "$BOOT1" --interval 1 --timeout 1
+eq "never rebooted rc" "$RC" 1; has "never rebooted message" "$OUT" "still has the old boot id after 1s"
+
+printf '%s\n' DOWN >"$FX/boot_ids"
+invoke wait-reboot thepi --boot-id "$BOOT1" --interval 1 --timeout 1
+eq "never came back rc" "$RC" 1; has "never came back message" "$OUT" "mypi did not come back over ssh within 1s"
+
+printf '%s\n' "not a boot id" >"$FX/boot_ids"
+invoke wait-reboot mypi --boot-id "$BOOT1" --interval 1 --timeout 1
+eq "garbage output is not a new boot" "$RC" 1; lacks "garbage is no PASS" "$OUT" "PASS"
+
+invoke wait-reboot mypi;                                    eq "--boot-id is required" "$RC" 2
+invoke wait-reboot mypi --boot-id 'x;reboot';               eq "bad --boot-id" "$RC" 2
+invoke wait-reboot mypi --boot-id "$BOOT1" --timeout 0;     eq "zero timeout" "$RC" 2
+invoke wait-reboot mypi --boot-id "$BOOT1" --timeout 9999;  eq "unbounded timeout" "$RC" 2
+invoke wait-reboot mypi --boot-id "$BOOT1" --interval abc;  eq "bad interval" "$RC" 2
+invoke wait-reboot mypi --boot-id "$BOOT1" --mode boot;     eq "--mode is not for wait-reboot" "$RC" 2
+invoke verify mypi --boot-id "$BOOT1";                      eq "--boot-id is wait-reboot only" "$RC" 2
+invoke cmd mypi --timeout 5;                                eq "--timeout is wait-reboot only" "$RC" 2
+invoke wait-reboot gaming --boot-id "$BOOT1";               eq "wait-reboot refuses a non-Pi" "$RC" 1
+reset_fx
 
 # --- safety: nothing outside the shims was reached, nothing privileged ran --------
 eq "no poison shim was called" "$(nlines "$(cat "$ALL")" '^POISON')" 0

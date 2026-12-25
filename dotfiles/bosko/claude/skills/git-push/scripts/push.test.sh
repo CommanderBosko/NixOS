@@ -132,6 +132,50 @@ grep -q '^pr create --fill --base main' "$GH_LOG" || fail "fallback should use g
 [ "$(grep -c '^pr list' "$GH_LOG" || true)" -eq 0 ] || fail "fallback path must not look up PRs"
 echo "ok: protected default branch falls back to pr/* + PR"
 
+# --- protected fallback: the pr/ slug is cut between words and never inside a date ---
+protected_repo() { # $1 = name: seed main unprotected, then reject pushes to it; cd into the clone
+  setup "$1" no
+  cp "$T/prot.git/hooks/pre-receive" "$T/$1.git/hooks/pre-receive"
+  cd "$T/$1"
+  git remote set-head origin main >/dev/null
+  reset_gh
+}
+slug_case() { # $1 = repo name, $2 = commit subject, $3 = expected slug
+  protected_repo "$1"
+  commit s.txt "$2"
+  local sha
+  sha="$(git rev-parse --short=7 HEAD)"
+  run execute
+  [ "$RC" -eq 0 ] || { echo "$OUT"; fail "slug case $1 failed"; }
+  [ "$(git branch --show-current)" = "pr/$3-$sha" ] || fail "slug for [$2]: got $(git branch --show-current), want pr/$3-$sha"
+}
+slug_case slug1 "chore(session): end-of-day close 2026-12-19 — hardening" \
+  chore-session-end-of-day-close-2026-12-19-hardening
+# the limit falls inside the date: the whole date is dropped, not half of it
+slug_case slug2 "chore(session): a rather long end of day summary close 2026-12-19" \
+  chore-session-a-rather-long-end-of-day-summary-close
+slug_case slug3 "fix(flake): roll nixpkgs back because the desktops failed to build after the bump" \
+  fix-flake-roll-nixpkgs-back-because-the-desktops-failed-to
+slug_case slug4 "$(printf 'x%.0s' {1..80})" "$(printf 'x%.0s' {1..60})"
+echo "ok: pr/ slug cut at word boundaries, dates whole"
+
+# --- protected fallback with gh pr create failing: exit 2, clear message, --pr retries ---
+protected_repo ghfail
+commit g.txt "feat(x): gh fails"
+MAIN_HEAD="$(git rev-parse HEAD)"
+GH_CREATE_FAIL=1 run execute
+[ "$RC" -eq 2 ] || { echo "$OUT"; fail "expected exit 2 when the fallback PR fails, got $RC"; }
+has "'gh pr create' failed: gh: GraphQL: boom"
+has "NO PR WAS OPENED"
+grep -q '/pull/[0-9]' <<<"$OUT" && { echo "$OUT"; fail "failed fallback printed a PR URL"; }
+PRB="$(git branch --show-current)"
+[ "$(remote_sha ghfail "$PRB")" = "$MAIN_HEAD" ] || fail "pr/ branch not pushed"
+[ "$(git rev-parse main)" = "$MAIN_HEAD" ] || fail "local main must be left alone"
+run execute --pr
+[ "$RC" -eq 0 ] || { echo "$OUT"; fail "retry after failed fallback should succeed"; }
+has "opened PR for $PRB (base main): https://github.com/fake/repo/pull/42"
+echo "ok: fallback gh failure -> exit 2; execute --pr opens the PR"
+
 # --- default branch, unprotected: plain push, gh never touched ---
 setup open no
 cd "$T/open"

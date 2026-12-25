@@ -34,12 +34,13 @@ Invoke the `nixos-dry-run` skill. This is the mandatory first check regardless o
 
 ### 3. Run any extra check the plan requires
 
-Invoke each check step 1's `required checks` block lists after `nixos-dry-run`. The script classifies every file through `.claude/lib/classify-shared-file.sh` (reads `flake.nix` live) — don't re-derive this by hand (a hand-rolled check against just `commonModules`/`desktopModules` misses a module wired directly into 2+ hosts' own per-host lists, e.g. a DE module). What it lists:
+Run each check step 1's `required checks` block lists after `nixos-dry-run`, in order (a skill name means invoke that skill; a `python3 ...` line is a command for Bash). The script classifies every file through `.claude/lib/classify-shared-file.sh` (reads `flake.nix` live) — don't re-derive this by hand (a hand-rolled check against just `commonModules`/`desktopModules` misses a module wired directly into 2+ hosts' own per-host lists, e.g. a DE module). What it lists:
 
+- **`python3 hosts/gaming/hermes-mail-broker.test.py`** — a `hosts/gaming/hermes-mail-broker*` file changed. Run `python3 /home/bosko/NixOS/hosts/gaming/hermes-mail-broker.test.py`; neither the dry-run nor CI does, and a non-zero exit is a failed check.
 - **`shared-module-check`** — any file classified `SHARED`. That skill re-resolves the changed-file impact itself (via the same classifier) and runs the full all-hosts deep-eval sweep.
 - **`de-smoke-check <name>`** — otherwise, one per changed `modules/desktop-environments/` module that no host currently imports.
 - **`deep-eval-check <host>`** — otherwise, one per other host whose own `hosts/<host>/` files changed (e.g. a `hosts/pi-hole/*` edit made from gaming). `nixos-dry-run` evaluates only the machine it runs on, so without this the change would be verified by nothing.
-- **Nothing extra** — only files for this machine's own host changed (e.g. `hosts/gaming/*` on gaming); the step 2 dry-run already covers it.
+- **Nothing extra** — only files for this machine's own host changed (e.g. `hosts/gaming/*` on gaming); the step 2 dry-run already covers it (the mail broker test above is the one exception).
 
 If step 3 invokes a check and it fails, **stop immediately** and report the failure verbatim (per that skill's own reporting convention, including per-host PASS/FAIL where applicable) — do not commit anything.
 
@@ -50,7 +51,7 @@ Once every check that applies has passed, invoke the `commit-and-push` skill to 
 ### 5. Report
 
 Summarize:
-- Which checks ran (dry-run always; plus `shared-module-check`, `de-smoke-check` or `deep-eval-check <host>` if triggered) and their result
+- Which checks ran (dry-run always; plus the mail broker test, `shared-module-check`, `de-smoke-check` or `deep-eval-check <host>` if triggered) and their result
 - Per-host PASS/FAIL if `shared-module-check` ran
 - `commit-and-push`'s own report (commit message used, push result — commits pushed, branch, remote)
 
@@ -59,4 +60,5 @@ If anything stopped the chain early (step 2 or step 3 failure), make clear no co
 ## Scripts
 
 - `scripts/plan-checks.sh [RANGE]` — read-only; prints the changed files with their classification and the required checks (steps 1 and 3). Exits 1 when nothing changed. `RANGE` (e.g. `HEAD~3..HEAD`) plans for already-committed changes instead of the working tree + index.
+- `scripts/plan-checks.test.sh` — tests `plan-checks.sh` against a fixture repo with stub `git`/`hostname`. Run it after editing the script; no step calls it.
 - `.claude/lib/classify-shared-file.sh <file>` — read-only classifier called by `plan-checks.sh`, shared with `shared-module-check` so the classification logic lives in exactly one place.

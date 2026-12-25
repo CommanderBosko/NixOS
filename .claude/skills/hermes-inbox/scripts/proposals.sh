@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Hermes proposal inbox: list, show and close the proposal files Hermes files from its
+# Hermes proposal inbox: list, show, close and update the proposal files Hermes files from its
 # podman sandbox (/workspace/proposals/ there, ~/hermes-work/proposals/ here).
 #
 # Usage: proposals.sh list
 #        proposals.sh show <name.md>
 #        proposals.sh close <name.md> <implemented|declined|needs-user|stale> <note>
+#        proposals.sh update <done-name.md> <implemented|declined|needs-user|stale> <note>
 #
 # Hermes reads web pages and mail, so every byte of a proposal is untrusted: only plain
 # regular files up to 64 KiB with a plain *.md name are read, control characters are stripped
@@ -17,11 +18,12 @@ REPO="$(cd "$HERE/../../../.." && pwd)"
 ROOT="${HERMES_PROPOSALS_DIR:-$HOME/hermes-work/proposals}"
 HOSTS_JSON="${HOSTS_JSON:-$REPO/.claude/hosts.json}"
 MAX_BYTES=65536
+DONE_MAX_BYTES=$((MAX_BYTES * 2)) # a done/ file is a proposal plus its Outcome
 KINDS=" nix-change skill docs "
 STATUSES=" implemented declined needs-user stale "
 
 die() { echo "proposals: $*" >&2; exit 1; }
-usage() { sed -n '2,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 command -v jq >/dev/null 2>&1 || die "jq is required"
 
 # Strip control characters (keeps tab and newline).
@@ -29,13 +31,13 @@ clean() { tr -d '\000-\010\013\014\016-\037\177'; }
 
 valid_name() { [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.md$ && $1 != *..* ]]; }
 
-# Prints the reason and returns 1 when the file is not a plain, small regular file.
+# <file> [max-bytes]: prints the reason and returns 1 when it is not a plain, small regular file.
 check_file() {
-  local f="$1" size
+  local f="$1" max="${2:-$MAX_BYTES}" size
   [[ -L $f ]] && { echo "symlink"; return 1; }
   [[ -f $f ]] || { echo "not a regular file"; return 1; }
   size=$(stat -c %s -- "$f") || { echo "unreadable"; return 1; }
-  (( size <= MAX_BYTES )) || { echo "larger than $MAX_BYTES bytes"; return 1; }
+  (( size <= max )) || { echo "larger than $max bytes"; return 1; }
   return 0
 }
 
@@ -131,9 +133,48 @@ cmd_close() {
   echo "closed: $name -> done/${dest##*/} ($status)"
 }
 
+# Amend the Outcome of a closed proposal (merged or deployed after `close`): set its status and add
+# a dated "- update:" line, keeping the earlier note. Only the last "## Outcome" section changes (the
+# one `close` appended; a proposal body may carry a look-alike).
+cmd_update() {
+  local name="${1:-}" status="${2:-}" note file tmp reason
+  [[ -n $name && -n $status ]] || usage
+  shift 2
+  note=$(printf %s "$*" | tr '\r\n' '  ' | clean)
+  valid_name "$name" || die "bad file name"
+  [[ $STATUSES == *" $status "* ]] || die "status must be implemented, declined, needs-user or stale"
+  [[ -n $note ]] || die "a note is required (what happened since it was closed)"
+  dirs_ok
+  file="$ROOT/done/$name"
+  [[ -e $file || -L $file ]] || die "no such closed proposal: done/$name (close a pending one first)"
+  reason=$(check_file "$file" "$DONE_MAX_BYTES") || die "refused: $reason"
+  tmp=$(mktemp "$ROOT/done/.update.XXXXXX") || die "cannot create a temp file in done/"
+  if ! clean <"$file" | NOTE="$note" awk -v status="$status" -v stamp="$(date -u +%Y-%m-%dT%H:%MZ)" '
+    { line[NR] = $0; if ($0 == "## Outcome") start = NR }
+    END {
+      if (!start) exit 3
+      end = NR
+      for (i = start + 1; i <= NR; i++) if (line[i] ~ /^## /) { end = i - 1; break }
+      for (i = start + 1; i <= end; i++) if (line[i] ~ /^- status: /) { at = i; break }
+      if (!at) exit 3
+      old = substr(line[at], 11)
+      line[at] = "- status: " status
+      while (line[end] == "") end--
+      for (i = 1; i <= end; i++) print line[i]
+      printf "- update: %s %s: %s\n", stamp, (old == status ? status : old " -> " status), ENVIRON["NOTE"]
+      for (i = end + 1; i <= NR; i++) print line[i]
+    }' >"$tmp"; then
+    rm -f -- "$tmp"
+    die "done/$name has no Outcome section with a status: left unchanged"
+  fi
+  chmod --reference="$file" -- "$tmp" && mv -fT -- "$tmp" "$file" || { rm -f -- "$tmp"; die "could not write $file"; }
+  echo "updated: done/$name ($status)"
+}
+
 case "${1:-}" in
   list) shift; cmd_list ;;
   show) shift; cmd_show "$@" ;;
   close) shift; cmd_close "$@" ;;
+  update) shift; cmd_update "$@" ;;
   *) usage ;;
 esac

@@ -21,6 +21,8 @@ set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 # shellcheck source=/dev/null
 source "$REPO/.claude/lib/hosts.sh"
+# shellcheck source=deploy-state-lib.sh
+source "$REPO/.claude/skills/deploy-state/scripts/deploy-state-lib.sh"
 
 REF=origin/main
 LABEL=""
@@ -84,40 +86,20 @@ REMOTE
 
 get() { printf '%s\n' "$OUT" | sed -n "s/^$1=//p" | head -1; }
 
-# Files that never change a host's closure: docs, CI, project-local skills.
-# (.claude/hosts.json is read by Nix, and hosts/**.md are deployed, so neither counts.)
-is_docs() {
-  case "$1" in
-    .claude/hosts.json) return 1 ;;
-    README.md|CLAUDE.md|project-state*.md|session-summary*.md|docs/*|.claude/*|.github/*|.gitignore) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
 contained_in() { git branch -r --contains "$1" --format='%(refname:short)' 2>/dev/null | grep -v -x -e origin -e origin/HEAD | head -3 | paste -sd, -; }
 
 # Commits and files between the running commit ($1) and the ref, when host $2 is behind.
-# A file counts for $2 unless it is docs/CI/project skills, or belongs to another host (hosts/<other>/, secrets/hosts/<other>.*).
 behind_detail() {
-  local n docs=0 others=0 mine=0 f
-  local files=()
+  local n docs others mine f
+  local -a info
   n="$(git rev-list --count "$1..$REF_SHA")"
   echo "    $n commit(s) on $LABEL that the running system lacks:"
   git log --oneline --no-decorate -8 "$1..$REF_SHA" | sed 's/^/      /'
   [ "$n" -le 8 ] || echo "      ... and $((n - 8)) more"
-  while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    if is_docs "$f"; then docs=$((docs + 1))
-    else
-      case "$f" in
-        hosts/$2/*|secrets/hosts/$2.*) mine=$((mine + 1)); files+=("$f") ;;
-        hosts/*|secrets/hosts/*) others=$((others + 1)) ;;
-        *) mine=$((mine + 1)); files+=("$f") ;;
-      esac
-    fi
-  done < <(git diff --name-only "$1" "$REF_SHA")
+  mapfile -t info < <(ds_host_files "$1" "$REF_SHA" "$2")
+  read -r docs others mine <<<"${info[0]}"
   echo "    files changed: $docs docs/CI/project-skill only, $others under another host's hosts/ dir, $mine that can change $2"
-  for f in "${files[@]:0:15}"; do [ -z "$f" ] || echo "      $f"; done
+  for f in "${info[@]:1:15}"; do echo "      $f"; done
 }
 
 echo "==> deploy-state: $LABEL = $REF_SHORT ($(git log -1 --format=%cs "$REF_SHA"))  [$(date '+%Y-%m-%d %H:%M:%S')]"
@@ -138,25 +120,30 @@ for h in "${HOSTS[@]}"; do
   [ -z "$new" ] || [ "$new" = "$cur" ] || staged="YES: newest generation $gen is built but not running (needs a reboot)"
   tail="gen $gen ($when), staged: $staged"
 
-  if [ -z "$rev" ] || [ "$rev" = unknown ]; then
-    echo "  $name NO-REVISION  this generation carries no commit (built before configurationRevision was set, or without it); use --exact. $tail"
-  elif ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-    echo "  $name UNKNOWN-COMMIT  running $rev is not in this clone (fetch, or built elsewhere). $tail"
-  elif [ "$base" = "$REF_SHA" ]; then
-    echo "  $name LIVE  running $REF_SHORT = $LABEL$dirty. $tail"
-  elif git merge-base --is-ancestor "$base" "$REF_SHA"; then
-    echo "  $name BEHIND  running $(git rev-parse --short=7 "$base")$dirty, $LABEL is $REF_SHORT. $tail"
-    behind_detail "$base" "$h"
-  elif git merge-base --is-ancestor "$REF_SHA" "$base"; then
-    echo "  $name AHEAD  running $(git rev-parse --short=7 "$base")$dirty, which contains $LABEL ($REF_SHORT) plus $(git rev-list --count "$REF_SHA..$base") more; on: $(contained_in "$base"). $tail"
-  else
-    echo "  $name DIVERGED  running $(git rev-parse --short=7 "$base")$dirty is not an ancestor or descendant of $LABEL ($REF_SHORT); on: $(contained_in "$base"). $tail"
-  fi
+  state="$(ds_classify "$rev" "$REF_SHA")"
+  case "$state" in
+    NO-REVISION)
+      echo "  $name NO-REVISION  this generation carries no commit (built before configurationRevision was set, or without it); use --exact. $tail" ;;
+    UNKNOWN-COMMIT)
+      echo "  $name UNKNOWN-COMMIT  running $rev is not in this clone (fetch, or built elsewhere). $tail" ;;
+    LIVE)
+      echo "  $name LIVE  running $REF_SHORT = $LABEL$dirty. $tail" ;;
+    SAME-TREE)
+      echo "  $name LIVE  running $(git rev-parse --short=7 "$base")$dirty, a same-tree commit: identical files to $LABEL ($REF_SHORT), different commit. $tail" ;;
+    BEHIND)
+      echo "  $name BEHIND  running $(git rev-parse --short=7 "$base")$dirty, $LABEL is $REF_SHORT. $tail"
+      behind_detail "$base" "$h" ;;
+    AHEAD)
+      echo "  $name AHEAD  running $(git rev-parse --short=7 "$base")$dirty, which contains $LABEL ($REF_SHORT) plus $(git rev-list --count "$REF_SHA..$base") more; on: $(contained_in "$base"). $tail" ;;
+    *)
+      echo "  $name DIVERGED  running $(git rev-parse --short=7 "$base")$dirty is not an ancestor or descendant of $LABEL ($REF_SHORT); on: $(contained_in "$base"). $tail" ;;
+  esac
 
   if [ "$EXACT" = 1 ] && [ -n "$cur" ]; then
     want="$(nix eval --raw "git+file://$REPO?rev=$REF_SHA#nixosConfigurations.$h.config.system.build.toplevel.outPath" 2>/dev/null)"
     if [ -z "$want" ]; then echo "    exact: evaluation of $LABEL failed"
     elif [ "$want" = "$cur" ]; then echo "    exact: the running system IS $LABEL's toplevel"
+    elif [ "$state" = SAME-TREE ]; then echo "    exact: paths differ ($cur vs $want), expected for a same-tree commit: the toplevel embeds the commit hash"
     else echo "    exact: running $cur differs from $LABEL's $want"; fi
   fi
 done

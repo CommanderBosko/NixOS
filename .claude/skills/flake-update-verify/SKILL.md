@@ -1,6 +1,6 @@
 ---
 name: flake-update-verify
-description: Update flake inputs, prove the result still evaluates, then commit and push the flake.lock bump WITHOUT applying it — restoring the previous lock if the update breaks eval. Self-orchestrating loop. Use when the user says "/flake-update-verify", "run flake-update-verify", "update and verify the flake", or "bump inputs and check".
+description: Update flake inputs, prove the result still evaluates and every desktop host builds, then commit and push the flake.lock bump WITHOUT applying it — restoring the previous lock if the update breaks eval or the build. Self-orchestrating loop. Use when the user says "/flake-update-verify", "run flake-update-verify", "update and verify the flake", or "bump inputs and check".
 ---
 
 # Flake Update Verify — Loop
@@ -21,7 +21,7 @@ description: Update flake inputs, prove the result still evaluates, then commit 
 > - Only **re-run steps that fail** their done-rule.
 >
 > **Mandatory commit gate (both modes):** before step 6 runs, always stop and show me a
-> summary — per-input old→new revs, the eval verdict, what step 6/7 are about to do — and
+> summary — per-input old→new revs, the eval and build verdicts, what step 6/7 are about to do — and
 > wait for explicit approval. This is not skippable by a pre-approved/"do the whole thing"
 > invocation; only applies on the success path (nothing to gate on "Nothing to do" or
 > "Reverted", since there's nothing to commit).
@@ -35,18 +35,20 @@ None — this skill takes no user-supplied arguments.
 ## Goal
 
 Bump all flake inputs in `/home/bosko/NixOS`, prove the updated `flake.lock` still
-evaluates cleanly, and **commit the lock bump** with a readable change summary — but
-**never** activate it (no `switch`/`boot`). If the update breaks evaluation, restore the
-previous `flake.lock` so the tree is left building again.
+evaluates cleanly **and really builds on every desktop host**, and **commit the lock bump**
+with a readable change summary — but **never** activate it (no `switch`/`boot`). If the
+update breaks evaluation or the build, restore the previous `flake.lock`.
 
 ## Overall done-rule
 
-At end of run the working tree **evaluates clean**, and exactly one of:
-- **Updated:** inputs changed, `flake-check` passes, and the `flake.lock` bump is
-  committed **and pushed** to the remote (no `switch`/`boot` performed); **or**
+At end of run `flake.lock` is either a new lock that **evaluates and builds** or the previous
+one, and exactly one of:
+- **Updated:** inputs changed, `flake-check` and `deep-eval-check` pass, every desktop host
+  **builds**, and the `flake.lock` bump is committed **and pushed** to the remote (no
+  `switch`/`boot` performed); **or**
 - **Nothing to do:** `nix flake update` produced no `flake.lock` change; **or**
-- **Reverted:** the update broke eval and `flake.lock` was restored to its previous,
-  evaluating state — with the offending input named in the report.
+- **Reverted:** the update broke eval or the build and `flake.lock` was restored to its
+  previous state — with the offending input (and failing package) named in the report.
 
 Applying the update is explicitly **out of scope** — that's `/fleet-rollout`.
 
@@ -85,20 +87,29 @@ explicit approval first — see the commit gate above.
      empty afterward, there were **no updates** → record "Nothing to do" and jump to the
      report (overall done-rule satisfied).
 
-5. **Verify the updated lock evaluates** — invoke the `flake-check` skill
+5. **Verify the updated lock evaluates and builds** — invoke the `flake-check` skill
    (`nix flake check`) to evaluate ALL host configs against the new inputs, then invoke
    the `deep-eval-check` skill to deep-evaluate every host's actual build graph (a
-   shallow `flake-check` pass alone is not sufficient — see Gotchas).
+   shallow `flake-check` pass alone is not sufficient — see Gotchas). Once both pass, **build**
+   every desktop host's toplevel (eval cannot see a package that fails to compile):
+   ```bash
+   bash /home/bosko/NixOS/.claude/lib/build-desktops.sh
+   ```
+   Run it as a **background command** (Bash `run_in_background: true`): a cold build runs far
+   past the 10-minute tool timeout. Wait for the completion notification, then read its output;
+   don't poll, and don't start step 6 while it runs.
    - Done-rule: `flake-check` completes with no evaluation errors AND `deep-eval-check`
-     reports PASS for every host.
+     reports PASS for every host AND `build-desktops.sh` exits 0 with its final `BUILD PASS`
+     line. A timeout, a killed task or a missing final line is **not** a pass.
    - **On failure:** restore the lock with `git -C /home/bosko/NixOS checkout -- flake.lock`,
-     identify which input bump broke eval (bisect/inspect the diff), record "Reverted",
-     and stop. Do NOT commit. (If I want to keep most updates, `pin-input` can hold back
+     identify which input bump broke it (the failing derivations in the build log; bisect or
+     inspect the diff), record "Reverted", and stop. Do NOT commit. Retry (before restoring)
+     only for a transient failure such as a download error, never for a compile or hash error. (If I want to keep most updates, `pin-input` can hold back
      just the offender — mention it, don't run it.)
 
 6. **Gate, then commit the lock bump (success path only)** — on clean `flake-check` +
-   deep-eval, first stop and confirm via **AskUserQuestion**: show the per-input old→new
-   summary and the eval verdict, and ask whether to proceed with commit+push. This gate
+   deep-eval + build, first stop and confirm via **AskUserQuestion**: show the per-input old→new
+   summary and the eval and build verdicts, and ask whether to proceed with commit+push. This gate
    runs every time on the success path, in both Training Mode ON and OFF, regardless of
    whether the invocation otherwise pre-approved the whole flow. On approval, commit ONLY
    `flake.lock` via the `git-commit` skill with a conventional message like
@@ -121,6 +132,8 @@ Before declaring the run done, prove the overall done-rule holds:
 - `nix flake check` (the `flake-check` skill) passes against the final tree state.
 - `deep-eval-check` reports PASS for every host against the final tree state (the shallow
   `flake-check` alone doesn't prove the hosts evaluate).
+- On the **committed** path: `build-desktops.sh` printed `BUILD PASS` for the exact
+  `flake.lock` that was committed (if the lock changed after the build, build again).
 - `git -C /home/bosko/NixOS status --porcelain` is empty (either committed or restored —
   never left dirty).
 - On the **committed** path: `git -C /home/bosko/NixOS status -sb` shows the branch is not
@@ -134,7 +147,7 @@ Resolve `<today>` as the current date (YYYY-MM-DD). Write BOTH files into
 `.claude/loops/flake-update-verify/`:
 
 1. **Output** → `.claude/loops/flake-update-verify/output-<today>.md`
-   The change report: which inputs moved (old rev → new rev), the eval verdict, and the
+   The change report: which inputs moved (old rev → new rev), the eval and build verdicts, and the
    final state (committed / nothing-to-do / reverted-with-offender). Fill
    `assets/output-template.md`.
 
@@ -145,10 +158,12 @@ Resolve `<today>` as the current date (YYYY-MM-DD). Write BOTH files into
 ## Report
 
 Tell me: the mode, the result (committed+pushed / nothing-to-do / reverted), the per-input
-old→new summary, the eval verdict, whether the bump was pushed to the remote, where the two
-files were written, and — if reverted — which input broke eval and that `/fleet-rollout` is
+old→new summary, the eval and build verdicts, whether the bump was pushed to the remote, where the two
+files were written, and — if reverted — which input broke eval or the build (and the failing packages) and that `/fleet-rollout` is
 the way to apply once it's healthy.
 
 ## Gotchas
 
-If step 5 fails, check `references/gotchas.md` before concluding the update itself is bad — some failures are insecure-package gates or under-verification, not real breaks.
+- A green eval is not a green build: never drop the build from step 5 to save time, even for a small bump.
+- The build covers desktop hosts only; the Pi hosts are checked by eval alone here.
+- If step 5 fails, check `references/gotchas.md` before concluding the update itself is bad — some failures are insecure-package gates, not real breaks.

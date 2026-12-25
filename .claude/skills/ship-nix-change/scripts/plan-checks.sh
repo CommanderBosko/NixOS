@@ -9,6 +9,11 @@
 # .claude/lib/classify-shared-file.sh (reads flake.nix live — never a
 # hardcoded copy of the module lists). Then:
 #   - nixos-dry-run          always (Step 2's baseline)
+#   - python3 hosts/gaming/hermes-mail-broker.test.py
+#                            if a hosts/gaming/hermes-mail-broker* file changed (the
+#                            broker or its test); neither the dry-run nor CI runs it.
+#                            Listed on top of whatever else applies below; skipped if
+#                            the test file was deleted
 #   - shared-module-check    if any file is SHARED
 #   - de-smoke-check <name>  else, for each changed modules/desktop-environments/
 #                            file that is LOCAL and that flake.nix never
@@ -18,7 +23,8 @@
 #                            hosts/<host>/ files changed: nh os boot --dry evaluates only
 #                            the local host, so a change to another host's files would
 #                            otherwise be verified by nothing
-#   - nothing extra          otherwise (files for this machine's own host only)
+#   - nothing extra          otherwise (files for this machine's own host only,
+#                            apart from the mail broker test above)
 #
 # Usage:
 #   plan-checks.sh [RANGE]
@@ -37,6 +43,7 @@ set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 CLASSIFY="$REPO/.claude/lib/classify-shared-file.sh"
 FLAKE="$REPO/flake.nix"
+BROKER_TEST="hosts/gaming/hermes-mail-broker.test.py"
 
 usage() {
   echo "usage: plan-checks.sh [RANGE]" >&2
@@ -73,9 +80,11 @@ fi
 shared=()
 de=()
 other=()
+broker=0
 
 echo "== changed files ($source_desc) =="
 for f in "${FILES[@]}"; do
+  [[ "$f" == hosts/gaming/hermes-mail-broker* ]] && broker=1
   class="$(bash "$CLASSIFY" "$f" "$FLAKE")" \
     || { echo "plan-checks.sh: classify-shared-file.sh failed on $f" >&2; exit 2; }
   if [[ "$class" == SHARED* ]]; then
@@ -104,6 +113,9 @@ done
 
 echo "== required checks (in order) =="
 echo "nixos-dry-run"
+if [ "$broker" -eq 1 ] && [ -e "$REPO/$BROKER_TEST" ]; then
+  echo "python3 $BROKER_TEST"
+fi
 if [ "${#shared[@]}" -gt 0 ]; then
   echo "shared-module-check"
 else

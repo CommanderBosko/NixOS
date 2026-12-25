@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One land-prs step per call: the fixed gh/git commands for steps 2, 6 and 7.
+# One land-prs step per call: the fixed gh/git commands for steps 2 and 4-7.
 # Every confirmation gate stays in SKILL.md; this script never asks and never loops over a chain.
 # Usage:
 #   merge-step.sh wait N [SECONDS]      — poll N's CI checks every 10s until all have finished (default
@@ -18,6 +18,14 @@
 #                                         check failed: the PR probably landed, verify with gh pr view
 #   merge-step.sh retarget N            — gh pr edit N --base main, wait 3s, then run `check N`
 #   merge-step.sh check N               — print "<base> <mergeable> commits=<K>" for PR N
+#   merge-step.sh verify-tree B         — git fetch, then compare origin/main's tree with the tree of the
+#                                         tip branch B (local B if it exists, else origin/B). Prints
+#                                         "origin/main=<tree> tip=<tree>"; exit 1 plus a diff stat if
+#                                         they differ, 4 if they could not be compared
+#   merge-step.sh sync-main             — git checkout main, fast-forward it to origin/main (as last
+#                                         fetched), print the log. Exit 1, forcing nothing, on
+#                                         uncommitted changes to tracked files, a failed checkout or
+#                                         a refused fast-forward
 #   merge-step.sh delete-local B [B...] — git branch -d each B that exists locally (never -D)
 #   merge-step.sh remote-heads B [B...] — print which of the B still exist on origin (read-only)
 #   merge-step.sh delete-remote B [B...] — git push origin --delete B...; run it as its own Bash call
@@ -26,12 +34,13 @@
 # Exit: 0 ok; 1 a step didn't reach its expected result (see output); 2 usage error;
 #       3 `wait` hit its cap with checks still pending;
 #       4 `wait` could not read the checks: 5 consecutive `gh` failures, or the cap hit while the
-#         latest query was failing. Never reported as "pending" (3), because the state is unknown;
+#         latest query was failing. Never reported as "pending" (3), because the state is unknown.
+#         Also `verify-tree` when the fetch failed or a ref is missing: nothing was compared;
 #       5 `merge` ran `gh pr merge` successfully but could not read the PR state afterwards.
 set -euo pipefail
 
 usage() {
-  echo "usage: merge-step.sh {wait N [SECONDS]|merge N [HEAD_SHA]|retarget N|check N|delete-local B...|remote-heads B...|delete-remote B...|prune}" >&2
+  echo "usage: merge-step.sh {wait N [SECONDS]|merge N [HEAD_SHA]|retarget N|check N|verify-tree B|sync-main|delete-local B...|remote-heads B...|delete-remote B...|prune}" >&2
   exit 2
 }
 
@@ -188,6 +197,60 @@ case "$MODE" in
     [ "$#" -eq 1 ] || usage
     n="$(pr_arg "$1")"
     check_pr "$n"
+    ;;
+  verify-tree)
+    [ "$#" -eq 1 ] || usage
+    branch_args "$1"
+    tip="$1"
+    # A failed fetch must not fall through to comparing a stale origin/main. --no-prune keeps
+    # origin/<tip> usable after GitHub auto-deleted the head branch.
+    if ! git fetch -q --no-prune origin; then
+      echo "verify-tree: git fetch failed, trees not compared" >&2
+      exit 4
+    fi
+    if git show-ref --verify --quiet "refs/heads/$tip"; then
+      ref="$tip"
+      full="refs/heads/$tip"
+    elif git show-ref --verify --quiet "refs/remotes/origin/$tip"; then
+      ref="origin/$tip"
+      full="refs/remotes/origin/$tip"
+    else
+      echo "verify-tree: no local or origin branch '$tip', trees not compared" >&2
+      exit 4
+    fi
+    if ! main_tree="$(git rev-parse --verify -q 'refs/remotes/origin/main^{tree}')" \
+      || ! tip_tree="$(git rev-parse --verify -q "$full^{tree}")"; then
+      echo "verify-tree: could not read the origin/main or $ref tree, trees not compared" >&2
+      exit 4
+    fi
+    echo "origin/main=${main_tree:0:7} tip=${tip_tree:0:7} ($ref)"
+    if [ "$main_tree" = "$tip_tree" ]; then
+      echo "trees match"
+    else
+      echo "trees DIFFER, $ref -> origin/main:"
+      git --no-pager diff --stat "$full" refs/remotes/origin/main --
+      exit 1
+    fi
+    ;;
+  sync-main)
+    [ "$#" -eq 0 ] || usage
+    if ! dirty="$(git status --porcelain --untracked-files=no)"; then
+      echo "sync-main: git status failed, nothing changed" >&2
+      exit 1
+    fi
+    if [ -n "$dirty" ]; then
+      printf 'sync-main: uncommitted changes, nothing changed:\n%s\n' "$dirty" >&2
+      exit 1
+    fi
+    if ! git checkout -q main; then
+      echo "sync-main: git checkout main failed, nothing forced" >&2
+      exit 1
+    fi
+    if ! git merge -q --ff-only origin/main; then
+      echo "sync-main: fast-forward to origin/main refused (local main diverged?), nothing forced; HEAD is now on main" >&2
+      exit 1
+    fi
+    git --no-pager log --oneline --graph -8
     ;;
   delete-local)
     branch_args "$@"

@@ -9,6 +9,8 @@
 #                              a protection rule (GH013 / PR required), falls back to: new pr/<slug>-<sha>
 #                              branch at HEAD, push it, `gh pr create`, reset local default branch to
 #                              origin/<default> (clean tree only), stay on the PR branch. Never forces.
+#                              If `gh pr create` fails there: exit 2, local default branch untouched;
+#                              `execute --pr` on the pr/ branch retries just the PR.
 #                              Without --pr, any OTHER branch is just pushed: gh is never called.
 #                              With --pr, after the push: if an open PR has this branch as its head it
 #                              prints its URL; if none exists, opens one with
@@ -24,8 +26,9 @@
 #   --base <branch>      PR base instead of origin's default branch (e.g. a stacked PR's parent)
 #   --title <text>       PR title instead of the drafted one (oldest commit's subject)
 #   --body-file <path>   PR body from this file instead of the drafted one
-# Exit codes: 0 ok; 1 push/usage error; 2 pushed fine but the PR step (--pr) failed (gh missing, not
-# authenticated, or `gh pr create` failed) — re-running with --pr skips the push and retries the PR.
+# Exit codes: 0 ok; 1 push/usage error; 2 pushed fine but the PR step failed (--pr, or the protected-
+# branch fallback: gh missing, not authenticated, or `gh pr create` failed) — re-running with --pr on
+# the pushed branch skips the push and retries the PR.
 set -euo pipefail
 
 MODE="${1:-status}"
@@ -115,6 +118,23 @@ pr_lookup() {
     return 1
   fi
   printf '%s\n' "$out"
+}
+
+# PR-branch slug for a commit subject: about 60 characters, cut between words. A YYYY-MM-DD date
+# counts as one word, so it is never cut mid-way.
+branch_slug() {
+  local s word out="" max=60
+  s="$(tr '[:upper:]' '[:lower:]' <<<"$1" | tr -c 'a-z0-9\n' '-' | tr -s '-' |
+    sed -E 's/^-//; s/-$//; s/([0-9]{4})-([0-9]{2})-([0-9]{2})/\1_\2_\3/g')"
+  local IFS='-'
+  for word in $s; do # unquoted on purpose: split on '-' (s holds only a-z0-9 - _, nothing globs)
+    if [ -n "$out" ] && [ $((${#out} + 1 + ${#word})) -gt "$max" ]; then
+      break
+    fi
+    out="${out:+$out-}$word"
+  done
+  out="${out:0:max}" # a single word longer than the limit
+  printf '%s\n' "${out//_/-}"
 }
 
 # Draft PR title for the commits in $1..HEAD: --title if given, else the oldest commit's subject.
@@ -297,12 +317,18 @@ case "$MODE" in
         grep -qiE 'GH013|Repository rule violations|protected branch|must be made through a pull request' <<<"$OUT"; then
         N="$(git rev-list --count "origin/$DEFAULT..HEAD")"
         SUBJECT="$(git log -1 --format=%s)"
-        SLUG="$(tr '[:upper:]' '[:lower:]' <<<"$SUBJECT" | tr -c 'a-z0-9\n' '-' | tr -s '-' | cut -c1-40 | sed 's/^-//; s/-$//')"
+        SLUG="$(branch_slug "$SUBJECT")"
         PR_BRANCH="pr/${SLUG:-changes}-$(git rev-parse --short=7 HEAD)"
         echo "$DEFAULT is protected: pushing $PR_BRANCH and opening a PR instead" >&2
         git switch -c "$PR_BRANCH"
         git push -u origin "$PR_BRANCH"
-        PR_URL="$(gh pr create --fill --base "$DEFAULT" --head "$PR_BRANCH")"
+        if ! PR_URL="$(gh pr create --fill --base "$DEFAULT" --head "$PR_BRANCH" 2>"$WORK_DIR/pr.err")"; then
+          echo "ERROR: $DEFAULT is protected and $N commit(s) are pushed to origin/$PR_BRANCH, but 'gh pr create' failed: $(<"$WORK_DIR/pr.err")" >&2
+          echo "NO PR WAS OPENED: nothing has landed on $DEFAULT. Local $DEFAULT is unchanged; the current branch is $PR_BRANCH." >&2
+          echo "Fix gh (gh auth status / gh auth login), then run push.sh execute --pr on $PR_BRANCH to open the PR." >&2
+          exit 2
+        fi
+        cat "$WORK_DIR/pr.err" >&2
         echo "$PR_URL"
         if [ -z "$(git status --porcelain)" ]; then
           git branch -f "$DEFAULT" "origin/$DEFAULT"

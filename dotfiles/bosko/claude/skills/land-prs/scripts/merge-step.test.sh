@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Self-contained test for `merge-step.sh wait` and `merge`: a PATH-shimmed `gh` replays a scripted
-# sequence of rollups/failures, so the CI-wait logic is exercised without GitHub.
+# Self-contained test for `merge-step.sh wait`, `merge`, `verify-tree` and `sync-main`: a PATH-shimmed
+# `gh` replays a scripted sequence of rollups/failures, so the CI-wait logic is exercised without
+# GitHub. The git subcommands run against throwaway repositories in the temp dir.
 # Covers: pass / red / pending->pass, persistent gh failure (exit 4, never "still pending"),
 # transient gh failure recovery, cap hit while failing, an empty rollup after checks were
-# seen (must not exit 0), a repo that never reports any checks (exit 0 after the grace), and
-# `merge` (head pinning via --match-head-commit, exit 5 when the post-merge state check fails).
+# seen (must not exit 0), a repo that never reports any checks (exit 0 after the grace),
+# `merge` (head pinning via --match-head-commit, exit 5 when the post-merge state check fails),
+# `verify-tree` (fetches first; local tip, origin-only tip, differing trees, nothing comparable)
+# and `sync-main` (fast-forward only; dirty tree and diverged main are left untouched).
 set -euo pipefail
 
 STEP="$(cd "$(dirname "$0")" && pwd)/merge-step.sh"
@@ -143,5 +146,82 @@ grep -q "expected MERGED" <<<"$OUT" || fail "non-MERGED state: missing message"
 # --- usage errors ---
 OUT="$("$STEP" wait 2>&1)" && fail "wait with no PR should be a usage error"
 OUT="$("$STEP" wait 7 abc 2>&1)" && fail "wait with a non-numeric cap should be a usage error"
+
+# --- verify-tree / sync-main: real git, throwaway repos, no user or system git config ---
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+
+g() { git -C "$T/$1" "${@:2}"; }   # g <repo> <git-args...>
+commit() { echo "$3" >"$T/$1/$2"; g "$1" add "$2"; g "$1" commit -qm "$3"; }   # <repo> <file> <text>
+
+git init -q --bare -b main "$T/origin.git"
+git clone -q "$T/origin.git" "$T/work" 2>/dev/null
+commit work base base
+g work push -q origin main
+g work switch -q -c feat
+commit work feature feature
+g work push -q origin feat
+# "other" plays GitHub: it lands feat on main with a merge commit, unknown to "work" until a fetch.
+git clone -q "$T/origin.git" "$T/other"
+g other merge -q --no-ff -m "merge feat" origin/feat
+g other push -q origin main
+
+# git_run <expected-rc> <subcommand> [args...] inside $T/work; leaves the output in $OUT
+git_run() {
+  local want="$1" rc=0; shift
+  OUT="$(cd "$T/work" && "$STEP" "$@" 2>&1)" || rc=$?
+  [ "$rc" -eq "$want" ] || fail "$* exited $rc, want $want"
+}
+
+git_run 0 verify-tree feat   # passes only if it fetched: origin/main was stale
+grep -q "^origin/main=[0-9a-f]\{7\} tip=[0-9a-f]\{7\} (feat)$" <<<"$OUT" || fail "verify-tree: missing tree line"
+grep -qx "trees match" <<<"$OUT" || fail "verify-tree: clean merge should match"
+
+# sync-main: an uncommitted change to a tracked file stops it before anything moves
+before="$(g work rev-parse main)"
+echo dirty >>"$T/work/base"
+git_run 1 sync-main
+grep -q "uncommitted changes" <<<"$OUT" || fail "sync-main dirty: missing message"
+[ "$(g work branch --show-current)" = feat ] || fail "sync-main dirty: switched branch anyway"
+[ "$(g work rev-parse main)" = "$before" ] || fail "sync-main dirty: main moved"
+grep -qx dirty "$T/work/base" || fail "sync-main dirty: the change was lost"
+g work checkout -q -- base
+
+# an untracked file is not a reason to stop
+echo x >"$T/work/untracked"
+git_run 0 sync-main
+[ "$(g work branch --show-current)" = main ] || fail "sync-main: not on main"
+[ "$(g work rev-parse main)" = "$(g work rev-parse origin/main)" ] || fail "sync-main: main not at origin/main"
+grep -q "merge feat" <<<"$OUT" || fail "sync-main: missing log output"
+
+# the tip only exists on origin
+g work branch -q -D feat
+git_run 0 verify-tree feat
+grep -q "(origin/feat)" <<<"$OUT" || fail "verify-tree: did not fall back to origin/<tip>"
+
+# main moved independently: the trees differ, and the diff stat says how
+commit other unrelated unrelated
+g other push -q origin main
+git_run 1 verify-tree feat
+grep -q "trees DIFFER" <<<"$OUT" || fail "verify-tree differ: missing message"
+grep -q "unrelated" <<<"$OUT" || fail "verify-tree differ: diff stat does not name the file"
+
+# diverged local main: refused, never forced
+commit work local-only local-only
+before="$(g work rev-parse main)"
+git_run 1 sync-main
+grep -q "fast-forward to origin/main refused" <<<"$OUT" || fail "sync-main diverged: missing message"
+[ "$(g work rev-parse main)" = "$before" ] || fail "sync-main diverged: main was rewritten"
+
+git_run 4 verify-tree no-such-branch
+g work remote set-url origin "$T/nowhere.git"
+git_run 4 verify-tree feat
+! grep -q "trees match\|trees DIFFER" <<<"$OUT" || fail "verify-tree compared despite a failed fetch"
+
+git_run 2 verify-tree
+git_run 2 verify-tree main
+git_run 2 verify-tree --upload-pack=x
+git_run 2 sync-main extra
 
 echo "PASS"
