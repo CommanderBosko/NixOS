@@ -36,8 +36,9 @@ Land one open PR or a stacked chain of them on `main` with merge commits, then v
 
 4. **Verify the tree.** Run `/home/bosko/.claude/skills/land-prs/scripts/merge-step.sh verify-tree <tip-branch>`, where `<tip-branch>` is the last merged PR's head branch name. It fetches, then compares `origin/main`'s tree with that branch's (the local branch if it exists, otherwise `origin/<tip-branch>`).
    - **Exit 0** (`trees match`) is what a clean stack gives.
-   - **Exit 1** (`trees DIFFER`, then a diff stat), for example because `main` moved on independently: show the user the diff stat. Don't carry on silently.
+   - **Exit 1** (`trees DIFFER`, then a diff stat), for example because `main` moved on independently: show the user the diff stat. Don't carry on silently. A diff stat matching exactly another chain's files, because that chain merged first, is expected, not a bad merge — see `references/gotchas.md`.
    - **Exit 4**: nothing was compared (the fetch failed or a ref is missing). Stop and report.
+   - A tree diff is only valid after the fetch has finished — don't diff by hand against a stale `origin/main`; see `references/gotchas.md`.
 
 5. **Sync local main.** Run `/home/bosko/.claude/skills/land-prs/scripts/merge-step.sh sync-main`. It checks out `main`, fast-forwards it to `origin/main` and prints the log. **Exit 1** means the checkout failed or the fast-forward was refused, because local `main` has diverged or uncommitted changes would be overwritten. Stop and report. Never force it.
 
