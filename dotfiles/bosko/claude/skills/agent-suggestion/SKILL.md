@@ -73,4 +73,4 @@ Report what was built: the agent name, where it was written, and which call site
 
 ## Gotchas
 
-Cutoff looks off, or a tool call misbehaving? Check `references/gotchas.md` for three known misfire patterns before trusting Step 1's cutoff or a raw tool call.
+Cutoff looks off, a tool call misbehaving, or trouble smoke-testing a just-built agent? Check `references/gotchas.md` for four known misfire patterns before trusting Step 1's cutoff, a raw tool call, or a pre-rebuild smoke test.

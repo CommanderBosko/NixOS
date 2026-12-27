@@ -93,7 +93,7 @@
   reviews (of #75, then twice of the hardened gate) drove `find-and-check-pr.sh` to also check the git
   trees (symlinks, submodules and mode changes under `.claude/` and `dotfiles/bosko/claude/`,
   with a malformed or empty tree exiting 3), the settings at the base branch's current tip, the
-  SKILL.md frontmatter (an allowlist of plain keys with a plain-token `name`, not a search for the bad ones; checked against an emulation of Claude Code's parser), the REST file
+  SKILL.md frontmatter (an allowlist of plain keys with a plain-token `name`, not a search for the bad ones; checked against an emulation of Claude Code's parser — a differential run of 45 payloads against that emulation found no spelling it honours that the gate accepts), the REST file
   list and PR head against the first read, and the default-branch target, and to print PR body
   lines with a `| ` prefix. Still not covered:
   - **Base-tip time of check.** The tip's `settings.json` is read once, in `find-and-check-pr.sh`;
