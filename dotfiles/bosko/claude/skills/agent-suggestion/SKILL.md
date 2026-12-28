@@ -29,7 +29,7 @@ Passing an empty string (first-ever run) lists the full transcript history inste
 
 ### 2. Scan for Agent-tool spawn patterns
 
-Review this session's own `Agent` tool_use calls, **plus** every transcript listed in step 1 (never read a transcript whole — these files are large by design; `grep` for `"name":"Agent"` entries and pull the surrounding `subagent_type`, `description`, and `prompt` fields).
+Review this session's own `Agent` calls, **plus** those of every transcript listed in step 1. List spawns from the files each one leaves at `<transcript-dir>/<session-id>/subagents/*.meta.json` (`agentType`, `description`); the matching `.jsonl` opens with the brief. Never read a transcript whole, and don't count spawns by grepping the parent for `"name":"Agent"`, which misses those made from inside `REPL` scripts.
 
 Most candidates show up as `general-purpose`/`Explore` spawns carrying a hand-typed prose brief every time, instead of naming an existing custom agent via `subagent_type`. Group spawns by their underlying **task shape** — not by surface wording. For example: "fetch one URL, extract findings relevant to a topic, report back a distillate" is one shape even when it's spawned repeatedly with completely different URLs and subjects.
 
@@ -73,4 +73,4 @@ Report what was built: the agent name, where it was written, and which call site
 
 ## Gotchas
 
-Cutoff looks off, or a tool call misbehaving? Check `references/gotchas.md` for three known misfire patterns before trusting Step 1's cutoff or a raw tool call.
+Cutoff looks off, or a tool call misbehaving? Check `references/gotchas.md` for known misfire patterns before trusting Step 1's cutoff or a raw tool call.
