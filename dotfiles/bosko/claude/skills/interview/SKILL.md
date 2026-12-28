@@ -85,6 +85,7 @@ Once confirmed, use the **AskUserQuestion** tool to ask what happens next, with 
 ## Gotchas
 
 - **AskUserQuestion times out after 60s if the user is away.** A timeout is NOT an answer — never proceed as if defaults were accepted. On timeout, restate the same wave as plain numbered text with a recommended default per question so the user can answer asynchronously in one reply, and mark the interview as paused, not advanced.
+- **From a REPL script a pending question may not time out at all** (stalled 2h once). Send AskUserQuestion as its own script; if the user has said they are away, ask in plain text.
 - **The well-scoped-fix exception in Rules above:** a single concrete fix with a clear, already-implied success criterion (a specific error, a known repro, a bounded diagnosis) qualifies for the shortcut; reserve the full ceremony for genuinely fuzzy, multi-part, or open-ended-scope requests.
 - The incidents behind both rules are in `references/gotchas.md`.
 

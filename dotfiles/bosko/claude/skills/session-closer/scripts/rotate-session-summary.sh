@@ -54,6 +54,8 @@ else
     { printf '%s\n\n' "$pointer"; cat "$tmp.kept"; } >> "$tmp"
   fi
 fi
+# mktemp files are 0600; keep the summary's own mode across the replace.
+chmod --reference="$active" "$tmp"
 mv "$tmp" "$active"
 
 # Prepend newly-archived entries ahead of any existing archive.

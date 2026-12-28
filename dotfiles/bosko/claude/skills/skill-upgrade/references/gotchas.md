@@ -35,3 +35,4 @@ Load this before trusting a misfire scan's completeness, or before running Step 
   a turn first. When locating one or more flagged skills' source files in Step 2, go straight to
   `grep`/one `find` call per skill (never `-o`/`-not`/`-exec`) instead of trying to combine paths
   in a single `find`.
+- **`stale_turns` stays 0 through a long autonomous turn** (2026-12-27, Legions). One typed prompt can cover hours of work, so 42 hits attributed to `superpowers:test-driven-development` and 22 to `interview` were mostly expected non-zero exits (red-phase test runs, mutation runs, `grep -c` counting 0) from much later work. Read the tool and input before treating a "fresh" hit as that skill's misfire.

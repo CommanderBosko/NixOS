@@ -59,6 +59,7 @@ Land one open PR or a stacked chain of them on `main` with merge commits, then v
 
 - **A remote branch delete chained with other commands can get the whole chain blocked by the auto-mode classifier.** Keep step 7's `delete-remote` in its own Bash call. The 2026-10-12 incident is in `references/gotchas.md`.
 - **A retargeted stacked child gets no CI.** Its `wait` can end `no checks reported` with exit 0, then `merge` is refused by the ruleset. After `retarget`, run `gh pr close N`, `gh pr reopen N`, give the run about 20 seconds to register, then `wait N` and `merge`. Never `--admin`; a `workflow_dispatch` run does not count. Detail in `references/gotchas.md`.
+- **Landing makes status docs stale.** Before reporting, grep the status files and memory for wording that still calls these PRs open or unmerged (`references/gotchas.md`).
 
 ## Scripts
 
