@@ -2,6 +2,7 @@
 
 Load this when Step 1's reported cutoff looks suspiciously old, or a raw tool call in this skill's flow misbehaves.
 
+- **Grepping the parent transcript for spawns miscounts (2026-12-25).** One session had 10 subagents on disk but only 7 `Agent` tool_use blocks, because some were spawned from inside `REPL` scripts; grep hits also over-counted in other sessions. The `subagents/*.meta.json` files are the reliable list (Step 2).
 - **`find-last-skill-invocation.sh` used to miss slash-command invocations — fixed 2026-08-10.**
   It once only grepped for assistant-initiated `Skill` tool_use entries, so a user-typed
   `/agent-suggestion` (which Claude Code injects as user-turn content, not a tool_use) never

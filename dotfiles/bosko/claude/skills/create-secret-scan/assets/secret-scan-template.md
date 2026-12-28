@@ -32,8 +32,8 @@ None.
 
 1. Run `scripts/secret-scan.sh`. It performs four passes:
    - **Working tree** — high-signal patterns (private-key blocks, password hashes,
-     GitHub/AWS/Slack tokens<EXTRA_PATTERNS_NOTE>) across tracked files, excluding the
-     configured paths.
+     GitHub/AWS/Slack tokens<EXTRA_PATTERNS_NOTE>) across tracked and untracked files,
+     excluding gitignored files and the configured paths.
    - **Encrypted-secret integrity** — <ENCRYPTED_INTEGRITY_INSTRUCTION>
    - **Git history** — the same high-signal patterns across *all commits* (catches
      secrets that were committed then removed but still live in history). Prints
@@ -41,7 +41,8 @@ None.
    - **.gitignore coverage** — informational check that common secret-file extensions
      are ignored.
 
-2. Report the result. If **clean**, say so plainly. If there are findings, present each
+2. Report the result. The script exits 0 when clean, 1 on findings and 2 when the scan
+   itself failed; never call an exit 2 clean. If **clean**, say so plainly. If there are findings, present each
    with its location and the right remediation:
    - **Plaintext secret in the working tree** → <REMEDIATION_PLAINTEXT>
    - **Unencrypted managed-secret file** → <REMEDIATION_UNENCRYPTED>
