@@ -139,6 +139,14 @@ in
           blocking.mode = "NULL"; # blocked names answer 0.0.0.0 / ::
           dnssec = false; # unbound validates, validating twice only costs time
           queryLogging = true;
+
+          # Per client. FTL's default of 1000 per minute refused every lookup
+          # from gaming during a Steam update (2026-12-30), which repeats its
+          # CDN lookups. Still a ceiling against a runaway device.
+          rateLimit = {
+            count = 5000;
+            interval = 60;
+          };
         };
 
         # FTL's long-term query database is pruned after this many days.
