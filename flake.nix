@@ -16,6 +16,17 @@
     # line there, then drop this input and flake.lock entry.
     nixpkgs-kernel.url = "github:nixos/nixpkgs/fe13242281a67641c0102cdb1087f0ebe586c7df";
 
+    # Claude Desktop (Linux beta), repackaged from Anthropic's signed .deb.
+    # TEMPORARY until nixpkgs ships claude-desktop (NixOS/nixpkgs#587988).
+    # Pinned to a reviewed commit, so `nix flake update` never moves it: bump by
+    # changing the rev after reviewing the upstream diff (every couple of weeks,
+    # as the app does not update itself). Its Cachix cache is deliberately not
+    # trusted, so libpipewire and Cowork's QEMU build locally.
+    claude-desktop = {
+      url = "github:danielbodart/claude-desktop/bf5ef30a33bfff42e981e35bdea13129931e09db";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Dank Material Shell
     dms.url = "github:AvengeMedia/DankMaterialShell";
 
@@ -195,6 +206,7 @@
       "${self}/hosts/gaming/hermes-agent.nix"
       "${self}/hosts/gaming/proton-mail.nix"
       "${self}/hosts/gaming/vesktop-direct.nix"
+      "${self}/modules/claude-desktop.nix"
     ] ++ extra;
   in
   {
