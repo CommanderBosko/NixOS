@@ -21,7 +21,7 @@
     # Pinned to a reviewed commit, so `nix flake update` never moves it: bump by
     # changing the rev after reviewing the upstream diff (every couple of weeks,
     # as the app does not update itself). Its Cachix cache is deliberately not
-    # trusted, so libpipewire and Cowork's QEMU build locally.
+    # trusted, so libpipewire builds locally.
     claude-desktop = {
       url = "github:danielbodart/claude-desktop/bf5ef30a33bfff42e981e35bdea13129931e09db";
       inputs.nixpkgs.follows = "nixpkgs";
